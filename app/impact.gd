@@ -1,0 +1,73 @@
+extends Node3D
+
+var chime: AudioStreamWAV
+var clang: AudioStreamWAV
+var enabled := true
+var volume := .65
+var particles := []
+
+func synth(bell):
+	var wav := AudioStreamWAV.new()
+	wav.mix_rate = 24000
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	var buffer := PackedByteArray()
+	buffer.resize(24000)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 46
+	for n in 12000:
+		var t := n/24000.
+		var a := TAU*t
+		var amplitude: float
+		if bell:
+			amplitude = (.52*sin(a*1318.51)+.2*sin(a*1975.53)+.12*sin(a*2641.))*exp(-10.*t)
+		else:
+			amplitude = (.38*sin(a*323.)+.17*sin(a*913.)+.18*sin(a*1580.))*exp(-16.*t)+.42*rng.randf_range(-1.,1.)*exp(-64.*t)
+		buffer.encode_s16(2*n,int(clampf(amplitude*minf(1.,t*650.),-.98,.98)*30000))
+	wav.data = buffer
+	return wav
+
+func _ready():
+	chime = synth(true)
+	clang = synth(false)
+
+func sound(bell,side):
+	if volume<=0:
+		return
+	var player := AudioStreamPlayer.new()
+	add_child(player)
+	player.stream = chime if bell else clang
+	player.volume_db = linear_to_db(volume)-5.
+	player.pitch_scale = 1.19 if side==1 else 1.
+	player.finished.connect(player.queue_free)
+	player.play()
+
+func burst(at,color,bell,side):
+	sound(bell,side)
+	if not enabled:
+		return
+	for n in 22:
+		var particle := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(.03,.03,randf_range(.06,.23))
+		particle.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color.WHITE if n%3==0 else color
+		particle.material_override = mat
+		add_child(particle)
+		var v := Vector3(randf_range(-1,1),randf_range(-.55,1.3),randf_range(-1,1)).normalized()
+		particle.position = at
+		particle.look_at(at+v)
+		particles.append([particle,v*randf_range(1.,4.),.34])
+
+func advance(dt):
+	for i in range(particles.size()-1,-1,-1):
+		var p = particles[i]
+		p[2] -= dt
+		if p[2]<=0:
+			p[0].queue_free()
+			particles.remove_at(i)
+		else:
+			p[1].y -= dt*6.
+			p[0].position += dt*p[1]
+			p[0].scale = Vector3.ONE*(p[2]/.34)

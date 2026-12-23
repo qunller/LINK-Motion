@@ -1,0 +1,6 @@
+runtime/
+.venv/
+**/.godot/
+__pycache__/
+*.log
+LINK/

@@ -34,7 +34,9 @@ func toggle(i):
 
 func create(i):
 	if not active.get(i,false): return null
-	if OS.has_feature("editor"): return load("res://"+NAMES[i]+".gd").new()
+	if OS.has_feature("editor"):
+		var folder="music" if i==2 else NAMES[i]
+		return load("res://mods/%s/%s.gd" % [folder,NAMES[i]]).new()
 	var bytes=FileAccess.get_file_as_bytes(path_for(i))
 	var checksum=HashingContext.new()
 	checksum.start(HashingContext.HASH_SHA256)

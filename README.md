@@ -1,5 +1,9 @@
 # LINK Motion 0.9 · Windows x64
 
+**开发入口**　[主工程总结与进度](PROJECT.md) · [住宅与手机](app/mods/home/README.md) · [Music Game](app/mods/music/README.md) · [废弃工厂](app/mods/factory/README.md) · [棋房](app/mods/board/README.md)
+
+主项目维护共享系统，四个 Mod 分目录开发。完整回归运行 `.\check.ps1`，只读某一模块时从对应目录的 README 和 WORKLOG 开始。
+
 在有限的活动空间里，用普通摄像头、双手和离线中文语音控制虚拟身体。[工作日志](WORKLOG.md) · [素材与许可](CREDITS.md)
 
 解压整个 Windows 包，双击 LINK.exe，保留旁边的 engine 文件夹。开发目录的 LINK.bat 指向同一个程序。小版本原位更新，历史通过 Git 标签保留。0.7.0 记录剑馆、双轨与工厂原型。0.8.0 撤下盔甲，加入两居室、影院和棋类。0.9.0 撤下影院，加入模块管理和三维棋房。

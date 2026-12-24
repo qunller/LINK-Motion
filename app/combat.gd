@@ -51,7 +51,7 @@ func setup(world):
 	stage = world
 	add_child(fx)
 	add_child(music)
-	music.stream = load("res://dance.ogg")
+	music.stream = load("res://mods/music/dance.ogg")
 	for i in 2:
 		var blade := Node3D.new()
 		add_child(blade)

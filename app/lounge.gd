@@ -1,7 +1,7 @@
 extends Node2D
 
 var game
-var phone=preload("res://phone.gd").new()
+var phone=preload("res://mods/home/phone.gd").new()
 var board
 var mode=0
 var buttons=[]

@@ -3,6 +3,12 @@ extends Node3D
 const COLORS = [Color("39f2dc"),Color("ffa24b")]
 const LINE = -1.24
 const ARRIVAL = 1.4
+const DURATION = 30.0
+var music := AudioStreamPlayer.new()
+var level := 0
+var chart := []
+var notes := []
+var total := 0
 const WINDOW = .21
 var fx = preload("res://impact.gd").new()
 var combo := 0
@@ -10,11 +16,8 @@ var perfect := 0
 var impact_point := Vector3.ZERO
 var assist := false
 const LENGTH = 1.56
-var hp := {"头部":100,"躯干":100,"左臂":100,"右臂":100,"左腿":100,"右腿":100}
-var hit := ""
-var last_hit := -1000
 var rhythm := false
-var mode := 1
+var mode := 3
 var weapons := []
 var elapsed := 0.
 var running := false
@@ -47,6 +50,8 @@ func piece(parent, size, color, at, lit=false):
 func setup(world):
 	stage = world
 	add_child(fx)
+	add_child(music)
+	music.stream = load("res://dance.ogg")
 	for i in 2:
 		var blade := Node3D.new()
 		add_child(blade)
@@ -67,12 +72,6 @@ func setup(world):
 		piece(blade,Vector3(.057,LENGTH-.12,.057),COLORS[i],Vector3.UP*(LENGTH+.12)*.5)
 		piece(blade,Vector3(.026,LENGTH-.12,.065),Color.WHITE,Vector3.UP*(LENGTH+.12)*.5)
 		var light_parts = blade.get_children()
-		var sword := Node3D.new()
-		blade.add_child(sword)
-		piece(sword,Vector3(.052,.30,.052),Color("50241e"),Vector3.ZERO,true)
-		piece(sword,Vector3(.31,.046,.075),Color("cb9c46"),Vector3.UP*.14,true)
-		piece(sword,Vector3(.092,1.38,.038),Color("60758e"),Vector3.UP*.845,true)
-		piece(sword,Vector3(.019,1.38,.042),Color("eefaff"),Vector3(.038,.845,0))
 		var stick := Node3D.new()
 		blade.add_child(stick)
 		for j in 2:
@@ -87,23 +86,21 @@ func setup(world):
 			wrap.albedo_color = Color("bf7842" if j==0 else "251e24")
 			bar.material_override = wrap
 			stick.add_child(bar)
-		weapons.append([sword,light_parts,stick])
+		weapons.append([null,light_parts,stick])
+	for i in 4:
 		var cube := Node3D.new()
 		add_child(cube)
 		cubes.append(cube)
-		piece(cube,Vector3(1,1,.28),COLORS[i]*Color(.56,.56,.56),Vector3.ZERO,true)
+		piece(cube,Vector3(.67,.87,.28),COLORS[i/2]*Color(.56,.56,.56),Vector3.ZERO,true)
 		for s in [-1,1]:
-			piece(cube,Vector3(.036,1,.3),COLORS[i],Vector3(.48*s,0,0))
-			piece(cube,Vector3(1,.036,.3),COLORS[i],Vector3(0,.48*s,0))
+			piece(cube,Vector3(.036,.87,.3),COLORS[i/2],Vector3(.32*s,0,0))
+			piece(cube,Vector3(.67,.036,.3),COLORS[i/2],Vector3(0,.42*s,0))
 			var bar = piece(cube,Vector3(.27,.055,.02),Color.WHITE,Vector3(s*.09,0,.15))
 			bar.rotation.z = s*.65
-		var x := (2*i-1)*.65
-		markers.append(piece(self,Vector3(1.26,.016,.055),COLORS[i],Vector3(x,.02,LINE)))
-		for s in [-1,1]:
-			markers.append(piece(self,Vector3(.019,.012,4.2),COLORS[i]*Color(.45,.45,.45),Vector3(x+.52*s,.015,LINE-1.6)))
-		for z in [-.42,.42]:
-			markers.append(piece(self,Vector3(1.04,.01,.02),COLORS[i],Vector3(x,.02,LINE+z)))
-	set_mode(false)
+		var x := (i-1.5)*.76
+		markers.append(piece(self,Vector3(.735,.033,.069),COLORS[i/2],Vector3(x,.032,LINE)))
+		notes.append(-100.)
+	set_mode(1)
 
 func cancel():
 	history.clear()
@@ -112,76 +109,87 @@ func cancel():
 	for blade in blades:
 		blade.hide()
 
-func set_mode(value,smash=false):
-	mode = 3 if smash else (2 if value else 1)
-	rhythm = value
-	stage.switch_room(value,smash)
+func set_mode(index):
+	mode = index
+	rhythm = index==2
+	stage.switch_room(index)
+	music.stop()
+	stage.reset()
 	for weapon in weapons:
-		weapon[0].visible = mode==1
 		for item in weapon[1]:
-			item.visible = mode==2
-		weapon[2].visible = mode==3
+			item.visible = rhythm
+		weapon[2].visible = index==3
 	combo = 0
 	perfect = 0
 	cancel()
-	for item in stage.dummy_parts.values():
-		item.visible = mode==1
-	for line in markers:
-		line.visible = value
-	for cube in cubes:
-		cube.hide()
+	for line in markers: line.visible = rhythm
+	for cube in cubes: cube.hide()
 	running = false
 	elapsed = 0.
 	feedback.clear()
 	wave = -1
 	score = 0
+	chart.clear()
+	notes.fill(-100.)
+	var pattern := [1,2,0,3,2,1,3,0]
+	var beat := 4
+	while beat<63:
+		var lane: int = pattern[chart.size()%pattern.size()]
+		chart.append([beat*60./128.,lane])
+		if level==2 and beat%16==12:
+			chart.append([beat*60./128.,3-lane])
+		beat += [6,4,3][level]
+	total = chart.size()
 
 func restart():
-	set_mode(rhythm,mode==3)
 	if mode==3:
 		stage.factory.reset()
-		return
-	if rhythm:
+	elif rhythm:
+		set_mode(2)
 		running = true
+		music.volume_db = linear_to_db(fx.volume*.64)
+		music.play()
 		tick(0.)
-	else:
-		for key in hp:
-			hp[key] = 100
-		hit = ""
-		stage.tint_target(hp,"")
 
 func lane_z(lag):
 	return LINE+lag*2.+minf(lag,0.)**3*2.4
 
 func tick(dt):
-	if not running:
-		return
-	elapsed = minf(10.,elapsed+dt)
-	if elapsed>=10.:
+	if not running: return
+	elapsed = minf(DURATION,elapsed+dt)
+	if music.playing and dt>0 and dt<.1:
+		var at := music.get_playback_position()+AudioServer.get_time_since_last_mix()-AudioServer.get_output_latency()
+		if at>0: elapsed = maxf(elapsed-dt,at)
+	if elapsed>=DURATION:
 		running = false
+		music.stop()
 		feedback.clear()
-		for cube in cubes:
-			cube.hide()
+		for cube in cubes: cube.hide()
 		return
-	var index := floori(elapsed/2.)
-	var age := elapsed-2.*index
-	for i in 2:
+	while wave+1<chart.size() and chart[wave+1][0]-ARRIVAL<=elapsed:
+		wave+=1
+		var lane = chart[wave][1]
+		notes[lane] = chart[wave][0]
+		cubes[lane].show()
+	for i in 4:
 		var cube = cubes[i]
-		if wave!=index:
-			if wave>=0 and cube.visible:
-				combo = 0
-			cube.show()
-		cube.position = Vector3((2*i-1)*.65,1.07,lane_z(age-ARRIVAL))
-		var fade := clampf((age-ARRIVAL-WINDOW)/.38,0.,1.)
+		if not cube.visible: continue
+		var lag: float = elapsed-notes[i]
+		cube.position = Vector3((i-1.5)*.76,1.07,lane_z(lag))
+		var fade := clampf((lag-WINDOW)/.30,0.,1.)
+		if fade>=1.:
+			combo = 0
+			cube.hide()
 		for mesh in cube.get_children():
 			var mat = mesh.material_override
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if fade>0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 			mat.albedo_color.a = 1.-fade
-	wave = index
-	while feedback.size() and elapsed-feedback[0].time>.55:
-		feedback.pop_front()
+	while feedback.size() and elapsed-feedback[0].time>.55: feedback.pop_front()
 
 func follow(now):
+	if mode not in [2,3] or (mode==3 and stage.factory.turning):
+		cancel()
+		return
 	for i in 2:
 		trails[i].hide()
 		var wrist := i+15
@@ -246,13 +254,14 @@ func step(i,a,b,now):
 		var p: Vector3 = old.a.lerp(a,f)
 		var q: Vector3 = p+before.slerp(after,f)*lerpf(old.a.distance_to(old.b),a.distance_to(b),f)
 		if rhythm:
-			var lag: float = elapsed-wave*2.-ARRIVAL-(1.-f)*dt*.001
-			if not running or absf(lag)>WINDOW:
-				continue
+			if not running: return
 			for cube in cubes:
+				if not cube.visible: continue
+				var lag: float = elapsed-notes[cubes.find(cube)]-(1.-f)*dt*.001
+				if absf(lag)>WINDOW: continue
 				var pos: Vector3 = cube.position
 				pos.z = lane_z(lag)
-				var bounds := AABB(pos-Vector3(.53,.53,.18),Vector3(1.06,1.06,.36))
+				var bounds := AABB(pos-Vector3(.37,.47,.18),Vector3(.74,.94,.36))
 				if cube.visible and bounds.intersects_segment(p,q)!=null:
 					cube.hide()
 					score += 1
@@ -261,7 +270,7 @@ func step(i,a,b,now):
 					if exact:
 						perfect += 1
 					feedback.append({"time":elapsed,"pos":pos,"grade":"Perfect" if exact else "Good"})
-					fx.burst(pos,COLORS[cubes.find(cube)],exact,i)
+					fx.burst(pos,COLORS[cubes.find(cube)/2],exact,i)
 					entry.cool = now+180
 					entry.armed = false
 					return
@@ -271,35 +280,3 @@ func step(i,a,b,now):
 				entry.cool = now+65
 				if smashed>=3:
 					return
-		else:
-			var region := contact(p,q)
-			if region!="":
-				hit = region
-				hp[region] = maxi(0,hp[region]-25)
-				last_hit = now
-				fx.burst(impact_point,Color("ffb337"),false,i)
-				entry.cool = now+320
-				entry.armed = false
-				return
-
-func contact(a,b) -> String:
-	var best := INF
-	var result := ""
-	for region in stage.zones:
-		if hp[region]<=0:
-			continue
-		var line = stage.zones[region]
-		for j in range(1,line.size()):
-			var p: Vector3 = line[j-1]
-			var q: Vector3 = line[j]
-			var pair = Geometry3D.get_closest_points_between_segments(a,b,p,q)
-			if p==q:
-				pair[0] = Geometry3D.get_closest_point_to_segment(p,a,b)
-				pair[1] = p
-			var dist: float = pair[0].distance_to(pair[1])
-			var radius := .235 if region=="头部" else (.22 if region=="躯干" else .133)
-			if dist<radius and dist<best:
-				result = region
-				best = dist
-				impact_point = pair[0]
-	return result

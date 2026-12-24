@@ -6,6 +6,8 @@ var settings := false
 var confirm := false
 var brightness := 100
 var together := 0
+var raised_at := 0
+var near_time := 0
 var anchor := Vector2.ZERO
 var hover := -1
 var since := 0
@@ -53,6 +55,10 @@ func change(open,opts=false,ask=false):
 	visible = opened
 	selected = 0
 	game.fight.cancel()
+	game.lounge.clear_hand()
+	game.fight.music.stream_paused = open
+	if game.lounge.film.visible: game.lounge.film.paused = open
+	raised_at = 0
 	hover = -1
 	locked = -1
 	together = 0
@@ -69,7 +75,7 @@ func options():
 	if confirm:
 		return ["取消","确认退出到桌面"]
 	if not settings:
-		return ["继续游戏",["恢复铠甲","开始 / 重开","补满物品"][game.fight.mode-1],"松木剑馆","双轨挑战","废弃工厂","校准中心","设置","退出到桌面"]
+		return ["继续游戏",["回到客厅","开始 / 重开","刷新物品","选择影片","重新开局"][game.fight.mode-1],"两居室","四轨挑战","废弃工厂","私人影院","棋房","校准中心","设置","退出到桌面"]
 	return ["音量   ‹  %d%%  ›" % roundi(game.fight.fx.volume*100),"亮度   ‹  %d%%  ›" % brightness,
 		"离线语音    "+game.voice.status,"相机预览    "+flag(show_camera),"命中粒子    "+flag(game.fight.fx.enabled),
 		"向前辅助    "+flag(game.fight.assist),"固定站姿    "+flag(game.stage.compact),
@@ -79,7 +85,8 @@ func flag(v):
 	return "开" if v else "关"
 
 func room(index):
-	game.fight.set_mode(index==2,index==3)
+	game.fight.set_mode(index)
+	game.lounge.enter(index)
 	change(false)
 
 func adjust(index,delta):
@@ -117,23 +124,33 @@ func activate(delta=1):
 		match selected:
 			0: change(false)
 			1:
-				game.fight.restart()
+				game.primary()
 				change(false)
-			2,3,4: room(selected-1)
-			5:
+			2,3,4,5,6: room(selected-1)
+			7:
 				game.stage.calibrate()
 				change(false)
-			6: change(true,true)
-			7: change(true,false,true)
+			8: change(true,true)
+			9: change(true,false,true)
 
 func command(cmd):
 	match cmd:
 		"打开菜单","取消退出": change(true)
 		"继续游戏": change(false)
-		"松木剑馆": room(1)
-		"双轨挑战": room(2)
+		"回家","两居室": room(1)
+		"四轨挑战","双轨挑战": room(2)
 		"废弃工厂": room(3)
-		"开始挑战","重新开始","重置物品","恢复铠甲":
+		"左转","右转":
+			if game.fight.mode==3 and not opened: game.rotate_factory(-1 if cmd=="左转" else 1)
+		"私人影院": room(4)
+		"棋房": room(5)
+		"简单","中等","困难": game.difficulty(["简单","中等","困难"].find(cmd))
+		"打开主卧","打开次卧","打开厨房","打开浴室","打开大门":
+			var door := ["打开主卧","打开次卧","打开厨房","打开浴室","打开大门"].find(cmd)
+			if game.fight.mode==1 and not game.stage.home.opened[door]: game.stage.home.toggle(door)
+		"躺下","起床":
+			if game.fight.mode==1 and ((game.stage.home.sleep_in<0)==(cmd=="躺下")): game.stage.home.bed(0)
+		"开始挑战","重新开始","重置物品":
 			game.fight.restart()
 			change(false)
 		"打开设置": change(true,true)
@@ -173,13 +190,14 @@ func handle(event):
 				break
 
 func lost():
+	raised_at = 0
 	hover = -1
 	together = 0
 	cursor = Vector2(-1,-1)
 	queue_redraw()
 
 func hands(p,now):
-	if now-last_point>240:
+	if now-last_point>430:
 		lost()
 	last_point = now
 	if now<ready_at or not p.has_all([11,12,40]):
@@ -189,17 +207,29 @@ func hands(p,now):
 		return
 	var center: Vector2 = p[40]
 	if not opened:
-		if p.has_all([15,16]) and p[15].distance_to(p[16])<span*.49:
-			var mid: Vector2 = p[15].lerp(p[16],.5)
-			if not together and mid.y<center.y+.44*span:
-				together = now
-				anchor = mid
-			if together and now-together>1450:
-				together = 0
-			if together and now-together>=130 and mid.y-anchor.y>span*.62 and absf(mid.x-anchor.x)<span*.65:
+		if not p.has_all([15,16]):
+			if now-near_time>370: together = 0
+			raised_at = 0
+			return
+		var mid: Vector2 = p[15].lerp(p[16],.5)
+		var gap: float = p[15].distance_to(p[16])/span
+		if maxf(p[15].y,p[16].y)<center.y-.27*span:
+			if not raised_at: raised_at = now
+			if now-raised_at>=850:
 				change(true)
-		else:
-			together = 0
+				return
+		else: raised_at = 0
+		if gap<.83: near_time = now
+		if not together and gap<.78 and mid.y<center.y+.67*span:
+			together = now
+			anchor = mid
+		if together:
+			if now-together>1800 or now-near_time>370:
+				together = 0
+			elif mid.y<anchor.y:
+				anchor = mid
+			elif now-together>=75 and mid.y-anchor.y>span*.37 and absf(mid.x-anchor.x)<span*.93 and gap<1.18:
+				change(true)
 		return
 	if not p.has(15) and not p.has(16):
 		lost()
@@ -248,7 +278,7 @@ func _draw():
 	if not opened:
 		return
 	draw_rect(Rect2(-2000,-2000,5000,5000),Color("050a17b8"))
-	var top := 64 if settings else (206 if confirm else 103)
+	var top := 206 if confirm else 64
 	panel(Rect2(177,top,646,700-2*top),Color("111c31f4"),24)
 	draw_string(font,Vector2(214,top+44),"L I N K    /    "+("OPTIONS" if settings else "PAUSE"),0,-1,16,game.LEFT)
 	draw_string(font,Vector2(214,top+87),"退出游戏？" if confirm else ("游戏设置" if settings else "已暂停"),0,-1,29,Color.WHITE)

@@ -11,14 +11,20 @@ var cam := Camera3D.new()
 var compact := true
 var offset := Vector3.ZERO
 var origin := Vector2.ZERO
+var home = preload("res://home.gd").new()
 var rooms = preload("res://rooms.gd").new()
 var factory = preload("res://factory.gd").new()
 var avatar = preload("res://avatar.gd").new()
 var sun := DirectionalLight3D.new()
 
-func switch_room(neon,smash=false):
+func switch_room(mode):
+	var neon: bool = mode==2
+	var smash: bool = mode==3
+	home.visible = mode==1
+	avatar.visible = mode<=3
+	avatar.rotation = Vector3.ZERO
 	factory.visible = smash
-	rooms.lodge.visible = not neon and not smash
+
 	rooms.hall.visible = neon
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	cam.fov = 50 if neon else 48
@@ -29,15 +35,21 @@ func switch_room(neon,smash=false):
 	cam.environment.ambient_light_color = Color("929fff") if neon else Color("ffe1bf")
 	cam.environment.ambient_light_energy = .41 if neon else .49
 
+	if mode==1:
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		sun.light_energy=.39
+		cam.environment.ambient_light_energy=.33
+		cam.size = 9.35
+		cam.position = Vector3(-1.1,12.,5.3)
+		cam.look_at(Vector3(-1.1,0,0))
 	if smash:
-		cam.position = Vector3(.72,3.54,3.26)
+		cam.position = Vector3(0,3.34,3.46)
 		cam.look_at(Vector3(0,.96,-1.14))
 		sun.light_color = Color("d4ecff")
 		cam.environment.ambient_light_color = Color("acc6cf")
 
 var facing := 0.0
 
-var dummy := {}
 var labels := {}
 var last_body := {}
 var last_idle := true
@@ -70,63 +82,6 @@ func move_from(points):
 	stride += distance*10.
 	swing = lerpf(swing,minf(1.,distance*35.),.4)
 
-var dummy_parts := {}
-var rest_positions := {}
-
-func recoil(ms):
-	var kick := sin(PI*clampf(ms/190.,0.,1.))
-	for item in dummy_parts.values():
-		if not rest_positions.has(item):
-			rest_positions[item] = item.position
-		var p: Vector3 = rest_positions[item]
-		item.position = p + Vector3.FORWARD*kick*.064*p.y
-var zones := {}
-const REGIONS = {"头部":[0,0],"躯干":[40,41],"左臂":[11,13,15],"右臂":[12,14,16],"左腿":[23,25,27,31],"右腿":[24,26,28,32]}
-
-func position_target():
-	switch_room(false)
-	var center := Vector3(0,0,-1.36)
-	dummy = REST.duplicate()
-	for i in 2:
-		var s := 2*i-1
-		dummy[11+i] = Vector3(.19*s,1.43,0)
-		dummy[13+i] = Vector3(.39*s,1.28,0)
-		dummy[15+i] = Vector3(.57*s,1.10,0)
-		dummy[23+i] = Vector3(.10*s,.90,0)
-		dummy[25+i] = Vector3(.19*s,.48,0)
-		dummy[27+i] = Vector3(.27*s,.07,0)
-		dummy[31+i] = Vector3(.31*s,.04,.10)
-	for i in dummy:
-		dummy[i] += center
-	var player = parts
-	parts = dummy_parts
-	render_pose(dummy,true,true)
-	parts = player
-	zones.clear()
-	for region in REGIONS:
-		zones[region] = []
-		for id in REGIONS[region]:
-			zones[region].append(dummy[id]+(Vector3.UP*.065 if id==0 else Vector3.ZERO))
-
-func tint_target(hp, flash):
-	for region in REGIONS:
-		var color := Color("b5c3db") if hp[region]>0 else Color("42526a")
-		if region==flash:
-			color = Color("ff535b")
-		for key in dummy_parts:
-			if str(key).begins_with(region):
-				var piece = dummy_parts[key].material_override
-				piece.albedo_color = color if region==flash or hp[region]<=0 else dummy_parts[key].get_meta("base")
-				piece.emission = piece.albedo_color*.23
-		var prev = -1
-		for id in REGIONS[region]:
-			for key in [id,str(prev,"-",id)]:
-				if dummy_parts.has(key):
-					var mat = dummy_parts[key].material_override
-					mat.albedo_color = color
-					mat.emission = color*.4
-			prev = id
-
 func _ready():
 	add_child(cam)
 	cam.fov = 47
@@ -147,7 +102,8 @@ func _ready():
 	add_child(factory)
 	add_child(avatar)
 	avatar.load_model(get_parent().root.path_join("runtime/hero.vrm"))
-	position_target()
+	add_child(home)
+	switch_room(1)
 	reset()
 
 func reset():

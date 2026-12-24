@@ -4,3 +4,5 @@ runtime/
 __pycache__/
 *.log
 LINK/
+LINK-01.md
+*.bundle

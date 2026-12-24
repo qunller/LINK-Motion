@@ -8,7 +8,7 @@ class LocalSpeech {
   static int Main(string[] args) {
     try {
       using (var recognizer = new SpeechRecognitionEngine(new CultureInfo("zh-CN"))) {
-        string[] phrases = {"打开菜单","继续游戏","松木剑馆","双轨挑战","废弃工厂","重新开始","开始挑战","重置物品","恢复铠甲","打开设置","音量加大","音量减小","提高亮度","降低亮度","重新定位","退出游戏","关闭语音","取消退出"};
+        string[] phrases = {"打开菜单","继续游戏","两居室","回家","四轨挑战","左转","右转","私人影院","棋房","简单","中等","困难","打开主卧","打开次卧","打开厨房","打开浴室","打开大门","躺下","起床","双轨挑战","废弃工厂","重新开始","开始挑战","重置物品","打开设置","音量加大","音量减小","提高亮度","降低亮度","重新定位","退出游戏","关闭语音","取消退出"};
         Array.Resize(ref phrases,phrases.Length+1);
         phrases[phrases.Length-1] = "确认退出";
         var grammar = new GrammarBuilder();
@@ -20,14 +20,14 @@ class LocalSpeech {
           using (var stream = new System.IO.MemoryStream()) {
             synth.SelectVoiceByHints(System.Speech.Synthesis.VoiceGender.NotSet,System.Speech.Synthesis.VoiceAge.NotSet,0,grammar.Culture);
             synth.SetOutputToWaveStream(stream);
-            synth.Speak("废弃工厂");
+            synth.Speak("右转");
             synth.SetOutputToNull();
             stream.Position = 0;
             recognizer.SetInputToWaveStream(stream);
             var result = recognizer.Recognize();
             if(result==null) return 2;
-            Console.WriteLine("Factory: "+(result.Text=="废弃工厂")+" confidence "+result.Confidence);
-            return result.Text=="废弃工厂" && result.Confidence>=0.67f?0:3;
+            Console.WriteLine("Factory: "+(result.Text=="右转")+" confidence "+result.Confidence);
+            return result.Text=="右转" && result.Confidence>=0.67f?0:3;
           }
         }
         if (args.Length==0) {Console.WriteLine(recognizer.RecognizerInfo.Name); return 0;}

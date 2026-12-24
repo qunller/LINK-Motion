@@ -1,9 +1,5 @@
 @echo off
 cd /d "%~dp0"
-if exist "LINK\LINK-0.7.exe" (
-    start "" "%~dp0LINK\LINK-0.7.exe"
-    exit /b
-)
 if exist "LINK\LINK.exe" (
     start "" "%~dp0LINK\LINK.exe"
     exit /b

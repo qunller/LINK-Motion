@@ -9,12 +9,21 @@ var low := 0.
 var at := 0
 var cooldown := 0
 var linked := false
+var texture: ImageTexture
+var frame := PackedByteArray()
+var seq := -1
+var index := 0
+var count := 0
 
 func send(action):
-	if linked: socket.put_packet((token+action).to_ascii_buffer())
+	if linked:
+		var status=socket.put_packet((token+action).to_ascii_buffer())
+		if "--preview" in OS.get_cmdline_user_args(): print("Phone command ",action," ",status)
 
 func close():
 	send("close")
+	if pid>0 and not linked and OS.is_process_running(pid): OS.kill(pid)
+	texture=null
 	socket.close()
 	pid=-1
 	linked=false
@@ -29,16 +38,40 @@ func _process(_dt):
 	if not OS.is_process_running(pid):
 		close()
 		get_parent().queue_redraw()
-	elif not linked and socket.get_available_packet_count():
-		if socket.get_packet().get_string_from_ascii()==token:
-			socket.set_dest_address("127.0.0.1",socket.get_packet_port())
-			linked=true
+	else:
+		while socket.get_available_packet_count():
+			var buf=socket.get_packet()
+			if not linked:
+				if buf.size()==32 and buf.get_string_from_ascii()==token:
+					socket.connect_to_host("127.0.0.1",socket.get_packet_port())
+					linked=true
+				continue
+			if buf.size()<4: continue
+			if buf[0]==112 and buf[1]==114:
+				print(buf.get_string_from_ascii())
+				continue
+			if buf[1]==0:
+				seq=buf[0]
+				index=0
+				frame.clear()
+			if seq!=buf[0] or index!=buf[1]: continue
+			frame.append_array(buf.slice(3))
+			index+=1
+			if index==buf[2]:
+				count+=1
+				var img=Image.new()
+				if img.load_jpg_from_buffer(frame)==OK:
+					if not texture or texture.get_size()!=Vector2(img.get_size()): texture=ImageTexture.create_from_image(img)
+					else: texture.update(img)
+					get_parent().queue_redraw()
 
 func start():
-	if pid>0 or socket.bind(0,"127.0.0.1")!=OK: return
+	if pid>0 or socket.bind(0,"127.0.0.1",2097152)!=OK: return
 	token=Crypto.new().generate_random_bytes(16).hex_encode()
 	var path: String = get_parent().game.root.path_join("runtime/Phone.exe")
-	pid=OS.create_process(path,[str(OS.get_process_id()),str(socket.get_local_port()),token])
+	var args=[str(OS.get_process_id()),str(socket.get_local_port()),token]
+	if "--preview" in OS.get_cmdline_user_args(): args.append("--preview")
+	pid=OS.create_process(path,args)
 	if pid<=0: close()
 
 func swipe(y,now):

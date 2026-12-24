@@ -19,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Tracker packaging failed' }
 $out = Join-Path $PSScriptRoot 'runtime\Release.exe'
 & $godot --headless --path app --export-release Windows $out | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Godot export failed' }
-Copy-Item CREDITS.md,README.md LINK -Force
+Copy-Item CREDITS.md,README.md,WORKLOG.md LINK -Force
 Copy-Item -LiteralPath $out -Destination 'LINK\LINK.exe' -Force
 if ((Get-FileHash -LiteralPath $out).Hash -ne (Get-FileHash -LiteralPath 'LINK\LINK.exe').Hash) { throw 'Release mismatch' }
 Remove-Item -LiteralPath $out

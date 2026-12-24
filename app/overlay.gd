@@ -57,7 +57,7 @@ func change(open,opts=false,ask=false):
 	game.fight.cancel()
 	game.lounge.clear_hand()
 	game.fight.music.stream_paused = open
-	if game.lounge.film.visible: game.lounge.film.paused = open
+	if open and game.fight.mode==5: game.lounge.board.cancel_hold()
 	raised_at = 0
 	hover = -1
 	locked = -1
@@ -75,7 +75,7 @@ func options():
 	if confirm:
 		return ["取消","确认退出到桌面"]
 	if not settings:
-		return ["继续游戏",["回到客厅","开始 / 重开","刷新物品","选择影片","重新开局"][game.fight.mode-1],"两居室","四轨挑战","废弃工厂","私人影院","棋房","校准中心","设置","退出到桌面"]
+		return ["继续游戏",["回到客厅","开始 / 重开","刷新物品","模块管理","重新开局"][game.fight.mode-1],"两居室","Music Game","废弃工厂","模块管理","棋房","校准中心","设置","退出到桌面"]
 	return ["音量   ‹  %d%%  ›" % roundi(game.fight.fx.volume*100),"亮度   ‹  %d%%  ›" % brightness,
 		"离线语音    "+game.voice.status,"相机预览    "+flag(show_camera),"命中粒子    "+flag(game.fight.fx.enabled),
 		"向前辅助    "+flag(game.fight.assist),"固定站姿    "+flag(game.stage.compact),
@@ -85,6 +85,7 @@ func flag(v):
 	return "开" if v else "关"
 
 func room(index):
+	if index!=4 and not game.packs.active.get(index,false): index=4
 	game.fight.set_mode(index)
 	game.lounge.enter(index)
 	change(false)
@@ -138,11 +139,20 @@ func command(cmd):
 		"打开菜单","取消退出": change(true)
 		"继续游戏": change(false)
 		"回家","两居室": room(1)
-		"四轨挑战","双轨挑战": room(2)
+		"音游","音乐游戏": room(2)
 		"废弃工厂": room(3)
 		"左转","右转":
 			if game.fight.mode==3 and not opened: game.rotate_factory(-1 if cmd=="左转" else 1)
-		"私人影院": room(4)
+		"模块管理": room(4)
+		"前进","停下":
+			if game.fight.mode==3: game.stage.factory.auto_walk=cmd=="前进"
+		"切换视角":
+			if game.fight.mode in [3,5]: game.lounge.action(3)
+			elif game.fight.mode==1: game.stage.home.change_view()
+		"打开手机","收起手机":
+			if game.fight.mode==1 and game.stage.home.first:
+				if cmd=="打开手机": game.lounge.phone.start()
+				else: game.lounge.phone.close()
 		"棋房": room(5)
 		"简单","中等","困难": game.difficulty(["简单","中等","困难"].find(cmd))
 		"打开主卧","打开次卧","打开厨房","打开浴室","打开大门":

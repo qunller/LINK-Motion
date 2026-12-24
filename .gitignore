@@ -6,3 +6,4 @@ __pycache__/
 LINK/
 LINK-01.md
 *.bundle
+app/module_hashes.gd*

@@ -8,6 +8,7 @@ const MESSAGES = {"boot":"正在加载姿态模型", "camera":"正在连接摄�
 	"live":"实时追踪", "empty":"请面向镜头，让肩膀和手腕入镜",
 	"offline":"无法读取摄像头，请检查权限或占用", "error":"识别程序出错",
 	"timeout":"暂无信号，请按 R 重试"}
+var packs=preload("res://modules.gd").new()
 var stage = preload("res://stage.gd").new()
 var preview: ImageTexture
 var box := Rect2(787,51,188,141)
@@ -37,11 +38,12 @@ func runtime_root():
 
 func _ready():
 	root = runtime_root()
+	packs.setup(root)
 	add_child(stage)
 	add_child(fight)
 	fight.setup(stage)
 	add_child(lounge)
-	lounge.enter(1)
+	lounge.enter(fight.mode)
 	add_child(menu)
 	voice.game = self
 	add_child(voice)
@@ -98,7 +100,7 @@ func primary():
 			if house.sleep_in>=0: house.bed(0)
 			if not house.route.size(): house.walk(-1)
 		2,3: fight.restart()
-		4: lounge.action(0)
+		4: return
 		5: lounge.board.reset(lounge.board.kind)
 	queue_redraw()
 
@@ -117,6 +119,9 @@ func _input(event):
 	if menu.opened:
 		menu.handle(event)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT and fight.mode==5 and lounge.mouse_drag:
+		lounge.mouse_drag=false
+		lounge.board.drop(get_local_mouse_position())
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and Rect2(864,641,120,55).has_point(get_local_mouse_position()):
 		menu.toggle()
 
@@ -134,6 +139,13 @@ func _unhandled_key_input(event):
 	match event.keycode:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_TAB:
 			menu.room(fight.mode%5+1 if event.keycode==KEY_TAB else event.keycode-KEY_1+1)
+		KEY_F:
+			if fight.mode in [3,5]: lounge.action(3)
+			elif fight.mode==1: stage.home.change_view()
+		KEY_P:
+			if fight.mode==1 and stage.home.first: lounge.action(0)
+		KEY_DOWN:
+			if fight.mode==1: lounge.phone.send("next")
 		KEY_V:
 			voice.toggle()
 			queue_redraw()
@@ -165,19 +177,24 @@ func _unhandled_key_input(event):
 
 func advance_game(dt):
 	clock += dt
-	stage.rooms.animate(clock)
+	if stage.rooms: stage.rooms.animate(clock)
 	fight.fx.advance(dt)
 	if fight.mode==1:
 		stage.home.advance(dt)
+		queue_redraw()
+		lounge.queue_redraw()
 		if stage.home.sleep_in<0 and lounge.phone.pid>0: lounge.phone.close()
 	if fight.rhythm:
 		fight.tick(dt)
 		queue_redraw()
 	if fight.mode==3:
 		stage.factory.advance(dt)
+		lounge.queue_redraw()
 		queue_redraw()
 	fight.music.volume_db = linear_to_db(fight.fx.volume*.64)
-	lounge.film.volume_db = linear_to_db(fight.fx.volume)
+	if fight.mode==5:
+		lounge.board.advance(dt,get_local_mouse_position() if lounge.mouse_drag or lounge.pointer.x<0 else lounge.pointer)
+		lounge.queue_redraw()
 	if Time.get_ticks_msec()-last>330: lounge.clear_hand()
 
 func _process(_delta):
@@ -222,7 +239,7 @@ func _process(_delta):
 					for key in controls:
 						controls[key] = Vector2(2*box.get_center().x-controls[key].x,controls[key].y)
 				var was_open: bool = menu.opened
-				if lounge.phone.pid<=0: menu.hands(controls,last)
+				menu.hands(controls,last)
 				if not was_open and not menu.opened:
 					if fight.mode in [2,3]: stage.follow(data.world,controls,true)
 
@@ -235,8 +252,19 @@ func _process(_delta):
 				if "--bed" in OS.get_cmdline_user_args():
 					stage.home.bed(0)
 					for n in 100: stage.home.advance(.05)
+				if "--follow" in OS.get_cmdline_user_args():
+					stage.home.change_view()
+					stage.home.advance(.01)
+				if "--preview" in OS.get_cmdline_user_args():
+					finishing=true
+					lounge.phone.start()
+					await get_tree().create_timer(3.).timeout
+					lounge.phone.send("next")
+					await get_tree().create_timer(4.).timeout
+					print("Phone frames ",lounge.phone.count," pixel ",lounge.phone.texture.get_image().get_pixel(50,300) if lounge.phone.texture else "none")
 				if "--factory" in OS.get_cmdline_user_args():
 					menu.room(3)
+					stage.factory.advance(.01)
 					stage.follow(data.world,controls,true)
 					fight.follow(last)
 				if "--blocks" in OS.get_cmdline_user_args():
@@ -245,20 +273,33 @@ func _process(_delta):
 					fight.restart()
 					fight.tick(1.45)
 					fight.follow(last)
-				if "--board" in OS.get_cmdline_user_args(): menu.room(5)
-				if "--cinema" in OS.get_cmdline_user_args(): menu.room(4)
+				if "--board" in OS.get_cmdline_user_args():
+					menu.room(5)
+					if "--first" in OS.get_cmdline_user_args():
+						lounge.action(1)
+						lounge.board.rebuild()
+						lounge.action(3)
+				if "--modules" in OS.get_cmdline_user_args():
+					menu.room(4)
+					if "--cycle-packs" in OS.get_cmdline_user_args():
+						for id in packs.NAMES:
+							if not packs.active[id]: continue
+							lounge.toggle_pack(id)
+							var removed=not packs.active[id]
+							if removed: lounge.toggle_pack(id)
+							print("Cycle ",id," ",removed and packs.active[id])
 				if "--menu" in OS.get_cmdline_user_args():
 					menu.toggle()
 					if "--options" in OS.get_cmdline_user_args():
 						menu.selected = 8
 						menu.activate()
-				stage.rooms.animate(1.4)
+				if stage.rooms: stage.rooms.animate(1.4)
 				finishing = true
 				print("Sample OK: ",points.size())
 				if DisplayServer.get_name() != "headless":
 					queue_redraw()
 					await RenderingServer.frame_post_draw
-					get_viewport().get_texture().get_image().save_png(root.path_join("runtime/board.png" if fight.mode==5 else "runtime/cinema.png" if fight.mode==4 else "runtime/factory.png" if fight.mode==3 else "runtime/options.png" if menu.settings else ("runtime/menu.png" if menu.opened else ("runtime/blocks.png" if fight.rhythm else "runtime/home.png"))))
+					get_viewport().get_texture().get_image().save_png(root.path_join("runtime/board.png" if fight.mode==5 else "runtime/modules.png" if fight.mode==4 else "runtime/factory.png" if fight.mode==3 else "runtime/options.png" if menu.settings else ("runtime/menu.png" if menu.opened else ("runtime/blocks.png" if fight.rhythm else "runtime/home.png"))))
 				get_tree().quit()
 		else:
 			points.clear()
@@ -283,7 +324,7 @@ func clear_tracking():
 
 func update_pose(pts, _ratio):
 	var visible_points := {}
-	for i in [0,7,8,11,12,13,14,15,16,23,24,25,26,27,28,31,32]:
+	for i in [0,7,8,11,12,13,14,15,16,19,20,21,22,23,24,25,26,27,28,31,32]:
 		var p = pts[i]
 		if p[2] < 0.45 or p[0]<0 or p[0]>1 or p[1]<0 or p[1]>1:
 			continue
@@ -324,8 +365,8 @@ func panel(x,y,w,h):
 
 func _draw():
 	panel(16,641,968,45)
-	for j in 5: label(28+67*j,670,str(j+1)+" "+["家","音游","工厂","影院","棋房"][j],LEFT if j+1==fight.mode else DIM,14)
-	label(375,670,"空格 "+["回厅","开局","刷新","选片","新局"][fight.mode-1],INK,14)
+	for j in 5: label(28+67*j,670,str(j+1)+" "+["家","音游","工厂","模块","棋房"][j],LEFT if j+1==fight.mode else DIM,14)
+	label(375,670,"空格 "+["回厅","开局","刷新","管理","新局"][fight.mode-1],INK,14)
 	label(510,670,"合手下滑 / 双手举高",LEFT,14)
 	label(710,670,"V 语音 "+voice.status,RIGHT,14)
 	label(883,670,"ESC  菜单",INK,14)
@@ -333,7 +374,7 @@ func _draw():
 	if fight.mode==1:
 		panel(16,20,167,103)
 		label(32,57,"我的家",INK,23)
-		label(32,91,"点击或悬停开门",DIM,15)
+		label(32,91,"P 手机 · ↓ 翻页" if stage.home.first else "WASD 移动 · F 视角",DIM,15)
 		return
 	var neon: bool = fight.rhythm
 	var smash: bool = fight.mode==3
@@ -341,7 +382,7 @@ func _draw():
 	panel(16,16,219,105)
 	draw_circle(Vector2(36,39),5,accent)
 	label(49,44,"L I N K   /   "+("BAY 03" if smash else ("PULSE" if neon else "LODGE")),accent,15)
-	label(31,78,"废弃工厂" if smash else ("四轨挑战" if neon else "松木剑馆"),INK,23)
+	label(31,78,"废弃工厂" if smash else ("Music Game" if neon else "松木剑馆"),INK,23)
 	label(31,105,("左棍  " if smash else "左剑  ")+("在线" if fight.blades[0].visible else "—"),LEFT,13)
 	label(134,105,("右棍  " if smash else "右剑  ")+("在线" if fight.blades[1].visible else "—"),RIGHT,13)
 	if menu.show_camera:
@@ -363,9 +404,10 @@ func _draw():
 		panel(303,564,394,43)
 		draw_string(font,Vector2(303,592),MESSAGES[state] if state!="live" else "等待追踪",HORIZONTAL_ALIGNMENT_CENTER,394,17,accent)
 	if smash:
-		panel(16,132,219,79)
+		panel(16,132,219,95)
 		label(31,165,["北  01","东  02","南  03","西  04"][stage.factory.heading]+"    ·    连续破坏",INK,16)
-		label(31,193,"说「左转」或「右转」",RIGHT,15)
+		label(31,222,"%.1f m    × %d" % [stage.factory.distance,stage.factory.broken],INK,14)
+		label(31,193,"W 前进 · 左转 / 右转",RIGHT,15)
 	elif neon:
 		draw_blocks()
 
@@ -473,6 +515,7 @@ func test_mapping():
 	assert(not lounge.phone.swipe(.6,1000) and lounge.phone.swipe(-.2,1200))
 	assert(not lounge.phone.swipe(-.4,1400))
 	assert(absf(fight.music.stream.get_length()-30.)<.1)
+	menu.room(5)
 	var board = lounge.board
 	for k in 3:
 		board.reset(k)
@@ -484,15 +527,38 @@ func test_mapping():
 			board.play(Vector2i(2,7))
 		else: board.play(Vector2i(0,0))
 		assert(board.side==-1)
+		board.bot()
+		assert(board.side==1)
+		board.undo()
 		board.undo()
 		assert(board.side==1)
+	for view in [true,false]:
+		board.reset(0)
+		board.first=view
+		board.camera()
+		board.rebuild()
+		board.grab(stage.cam.unproject_position(board.coord(Vector2i(4,6))))
+		assert(board.carry!=null)
+		board.drop(stage.cam.unproject_position(board.coord(Vector2i(4,4))))
+		assert(board.side==-1)
+	menu.room(4)
+	if OS.has_feature("editor"):
+		for id in packs.NAMES:
+			lounge.toggle_pack(id)
+			menu.room(id)
+			assert(fight.mode==4)
+			lounge.toggle_pack(id)
+			menu.room(id)
+			assert(fight.mode==id)
+			menu.room(4)
+	menu.room(1)
 	for i in 2:
 		stage.home.bed(i)
 		for n in 100: stage.home.advance(.05)
 		assert(stage.home.opened[i] and stage.home.route.is_empty())
 		stage.home.bed(i)
 		stage.home.advance(.1)
-	print("Board moves, undo and both beds OK")
+	print("AI, drag/drop, module switching, board moves, undo and both beds OK")
 	print("Factory, refill, hand gesture and command OK")
 	print("Both forearms: full circle OK")
 	print("Four lanes and three charts OK")

@@ -9,6 +9,11 @@ var route := []
 var paw := Vector3.ZERO
 var bed_spots := [Vector3(-3.17,.61,-2.36),Vector3(3.22,.61,-2.42)]
 var handset: MeshInstance3D
+var device := Node3D.new()
+var display := MeshInstance3D.new()
+var first := false
+var follow_view := false
+var walk_yaw := 0.
 var stage
 var elapsed := 0.
 
@@ -26,6 +31,24 @@ func block(x,y,z,w,h,d,color,parent=self):
 
 func _ready():
 	stage = get_parent()
+	add_child(device)
+	device.hide()
+	block(0,0,-.009,.224,.406,.018,"1a2636",device)
+	block(.114,.054,-.008,.005,.052,.008,"a8bbca",device)
+	block(0,.195,.001,.04,.004,.003,"677c93",device)
+	block(.135,-.146,-.05,.105,.23,.087,"d79a74",device).rotation.z=.28
+	for n in 4:
+		block(.118,-.028-n*.033,-.02,.043,.027,.049,"ecb28d",device)
+	block(.117,-.104,.009,.036,.105,.033,"f4bc95",device).rotation.z=.29
+	display.mesh=QuadMesh.new()
+	display.mesh.size=Vector2(.212,.377)
+	display.material_override=StandardMaterial3D.new()
+	display.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	display.material_override.albedo_color=Color("172239")
+	device.add_child(display)
+	block(0,3.4,-2.2,9.3,.07,3.2,"dbc7aa").layers=2
+	for x in [-3.2,3.2]:
+		block(x,3.32,-2.8,1.9,.05,.25,"ffedbf").layers=2
 	handset=block(0,0,0,.125,.024,.232,"111b29")
 	block(0,.014,0,.102,.006,.192,"37445b",handset)
 	block(0,.019,-.076,.042,.003,.01,"52e7db",handset)
@@ -144,11 +167,49 @@ func bed(i):
 	route.append(bed_spots[i])
 	sleep_in = i
 
+func screen_click(pos,phone):
+	if not first: return
+	var cam=stage.cam
+	var ray=display.global_basis.inverse()*cam.project_ray_normal(pos)
+	var origin=display.to_local(cam.project_ray_origin(pos))
+	var hit=origin-ray*origin.z/ray.z
+	var uv=Vector2(hit.x/.212+.5,.5-hit.y/.377)
+	if Rect2(0,0,1,1).has_point(uv):
+		phone.send("tap,%d,%d"%[uv.x*405,uv.y*720])
+
+func change_view():
+	if first: return
+	follow_view=not follow_view
+	if not follow_view: stage.switch_room(1)
+
+func free_move(dt):
+	var v=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	if v==Vector3.ZERO: return
+	var target=paw+v.normalized()*minf(.08,dt*2.4)
+	for i in 2:
+		var p=paw
+		if i==0: p.x=target.x
+		else: p.z=target.z
+		if absf(p.x)>4.43 or absf(p.z)>3.43: continue
+		if p.z<-.49 and absf(p.x-.22)<.2: continue
+		if p.z>1.04 and absf(absf(p.x)-1.43)<.16: continue
+		var blocked=false
+		for j in 4:
+			var d=DOORS[j]
+			if absf(p.z-d.z)<.13 and ((j<2 and (p.x<.22)==(j==0)) or (j>=2 and absf(p.x)>1.39 and (p.x<0)==(j==2))):
+				if absf(p.x-d.x)>.35 or not opened[j]: blocked=true
+		for bed_pos in bed_spots:
+			if absf(p.x-bed_pos.x)<1.02 and absf(p.z-bed_pos.z)<1.15: blocked=true
+		if not blocked: paw=p
+	location=(0 if paw.x<.22 else 1) if paw.z<-.55 else ((2 if paw.x<0 else 3) if paw.z>1.14 and absf(paw.x)>1.43 else -1)
+
 func advance(dt):
 	for i in 5:
 		hinges[i].rotation.y = move_toward(hinges[i].rotation.y,(-1. if i>=2 else 1.)*1.52 if opened[i] else 0.,dt*4.)
 	elapsed += dt
+	var previous=paw
 	var moving := not route.is_empty()
+	if not moving and sleep_in<0: free_move(dt)
 	if moving:
 		paw = paw.move_toward(route[0],dt*4.)
 		if paw.distance_to(route[0])<.01: route.pop_front()
@@ -158,12 +219,45 @@ func advance(dt):
 	var person = stage.avatar
 	var tilt := Basis(Vector3.RIGHT,-PI*.5)*Basis(Vector3.UP,PI)
 	person.quaternion=person.quaternion.slerp(tilt.get_rotation_quaternion() if lying else Quaternion.IDENTITY,minf(1.,dt*10))
-	handset.visible=lying and person.rig!=null
+	handset.hide()
+	var cam=stage.cam
+	var phone=stage.get_parent().lounge.phone
+	if lying:
+		first=true
+		person.hide()
+		cam.projection=Camera3D.PROJECTION_PERSPECTIVE
+		cam.fov=50
+		cam.cull_mask=3
+		cam.position=paw+Vector3(0,.42,-.74)
+		cam.look_at(cam.position+Vector3(0,1,.58))
+		device.global_transform=cam.global_transform*Transform3D(Basis.IDENTITY,Vector3(0,.015,-.51))
+		device.show()
+		display.material_override.albedo_texture=phone.texture
+		display.material_override.albedo_color=Color.WHITE if phone.texture else Color("172239")
+	else:
+		if first: stage.switch_room(1)
+		first=false
+		device.hide()
+		person.show()
 	if lying:
 		person.sync({12:Vector3.ZERO,14:Vector3(.15,-.22,-.16),16:Vector3(-.05,-.06,-.41)},paw+Vector3(0,.22,.89),0.)
 		if person.hands.has(1):
 			handset.global_position=person.hands[1]+Vector3(.04,.025,-.05)
 			handset.rotation.x=.47
 	else:
-		person.sync({},paw,0.)
+		var dir=paw-previous
+		var legs={}
+		if dir.length()>.001:
+			walk_yaw=atan2(dir.x,-dir.z)
+			for n in 2:
+				var stride=sin(elapsed*10.)*(1-2*n)*.4
+				legs[23+n]=Vector3.ZERO
+				legs[25+n]=Vector3(0,-1.,stride)
+				legs[27+n]=Vector3(0,-2.,stride+.25)
+		person.sync(legs,paw,walk_yaw)
+		if follow_view:
+			cam.projection=Camera3D.PROJECTION_PERSPECTIVE
+			cam.fov=56
+			cam.position=paw+Vector3(0,3.45,3.35)
+			cam.look_at(paw+Vector3(0,.85,-.55))
 	person.position = paw+Vector3(0,.22,.89) if lying else paw+Vector3.UP*(.04*abs(sin(elapsed*9)) if moving else .0)

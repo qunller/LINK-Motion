@@ -58,13 +58,14 @@ func arena():
 	for i in 2:
 		var s := i*2-1
 		var c: Color = NEON[i]
-		for lane in [.38,1.14]:
-			box(lane*s,0,-5.,.68,.02,11.3,"15192f")
-		for x in [.03,.76,1.52,1.69,3.25]:
+		box(.43*s,0,-5.,.84,.02,11.3,"15192f")
+		for x in [.015,.87,3.25]:
 			block(Vector3(x*s,.014,-5),Vector3(.023,.016,11.5),c,2)
+		for x in [.76,1.48]:
+			block(Vector3(x*s,1.10,-5),Vector3(.024,.024,11.3),c,2)
 		for j in 26:
-			block(Vector3(1.615*s,.025,-j*.42),Vector3(.11,.012,.064),c,2)
-			box(.76*s,.012,-j*.42,1.46,.006,.016,"414261")
+			block(Vector3(1.12*s,1.10,-j*.42),Vector3(.66,.014,.024),c,2)
+			box(.43*s,.012,-j*.42,.84,.006,.016,"414261")
 		for j in 6:
 			var z := -3.-1.54*j
 			var x: float = (3.22+.13*j)*s

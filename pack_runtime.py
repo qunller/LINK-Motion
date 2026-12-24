@@ -34,4 +34,17 @@ for file in ('tracker.py','runtime/pose.task','runtime/Phone.exe','runtime/WebVi
     shutil.copy2(file,dst/file)
 for name in ('LICENSE.txt','COPYRIGHT.txt'):
     shutil.copy2(Path(os.environ['GODOT_DIR'])/name,dst/('Godot-'+name))
+# Keep inactive room packs outside the live module directory across updates.
+import hashlib
+modules=dst/'modules'
+library=modules/'library'
+library.mkdir(parents=True,exist_ok=True)
+hashes={}
+for key,name in {1:'home',2:'rooms',3:'factory',5:'board'}.items():
+    content=Path('app',name+'.gd').read_bytes()
+    hashes[key]=hashlib.sha256(content).hexdigest()
+    filename=name+'.link'
+    path=(library if (library/filename).exists() else modules)/filename
+    path.write_bytes(content)
+Path('app/module_hashes.gd').write_text('extends RefCounted\nconst FILES='+repr(hashes)+'\n')
 

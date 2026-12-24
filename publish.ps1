@@ -1,10 +1,11 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $gh = if (Test-Path runtime/bin/gh.exe) { "$PWD/runtime/bin/gh.exe" } else { (Get-Command gh).Source }
-$tag = 'v0.8.0'
+$tag = 'v0.9.0'
 function Assert-CommandSuccess($action) {
     if ($LASTEXITCODE -ne 0) { throw "$action failed ($LASTEXITCODE)" }
 }
+if (Get-ChildItem LINK/engine/runtime -File | Where-Object { $_.Extension -in '.jpg','.png','.mp4','.log' }) { throw 'Remove sample files before publishing.' }
 if (!(Test-Path LINK/LINK.exe)) { throw 'Build LINK first.' }
 git diff --quiet $tag HEAD
 Assert-CommandSuccess 'Release tag check'
@@ -41,13 +42,13 @@ try {
     if ((git remote get-url --push origin) -ne $origin) { throw 'Unexpected remote' }
     $visibility = & $gh repo view $repo --json visibility --jq '.visibility'
     if ($visibility -ne 'PRIVATE') { throw 'Expected private repository' }
-    git push -u origin main refs/tags/v0.7.0 refs/tags/v0.8.0
+    git push -u origin main refs/tags/v0.7.0 refs/tags/v0.8.0 refs/tags/v0.9.0
     Assert-CommandSuccess 'Git push'
-    $archive = "$PWD/runtime/LINK-Motion-0.8-Windows-x64.zip"
+    $archive = "$PWD/runtime/LINK-Motion-0.9-Windows-x64.zip"
     try {
-        & .venv/Scripts/python.exe -m zipfile -c $archive LINK/LINK.exe LINK/README.md LINK/CREDITS.md LINK/engine
+        & .venv/Scripts/python.exe -m zipfile -c $archive LINK/LINK.exe LINK/README.md LINK/CREDITS.md LINK/WORKLOG.md LINK/engine
         Assert-CommandSuccess 'Package'
-        & $gh release create $tag $archive --repo $repo --verify-tag --title 'LINK Motion 0.8' --notes 'Five rooms, voice turning, four lanes, phone gestures. See WORKLOG.md and CREDITS.md.'
+        & $gh release create $tag $archive --repo $repo --verify-tag --title 'LINK Motion 0.9' --notes 'Modular rooms, first-person phone, Music Game, factory runs and 3D board games. See WORKLOG.md and CREDITS.md.'
         Assert-CommandSuccess 'Release'
         & $gh release view $tag --repo $repo --json url,assets --jq '.url, .assets[].size'
         Assert-CommandSuccess 'Release verification'

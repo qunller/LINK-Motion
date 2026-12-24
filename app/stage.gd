@@ -11,21 +11,38 @@ var cam := Camera3D.new()
 var compact := true
 var offset := Vector3.ZERO
 var origin := Vector2.ZERO
-var home = preload("res://home.gd").new()
-var rooms = preload("res://rooms.gd").new()
-var factory = preload("res://factory.gd").new()
+var home
+var factory
+var rooms
+var board
+
+func mount(i,node):
+	match i:
+		1: home=node
+		2: rooms=node
+		3: factory=node
+		5: board=node
+	if node:
+		add_child(node)
+		node.hide()
+
 var avatar = preload("res://avatar.gd").new()
 var sun := DirectionalLight3D.new()
 
 func switch_room(mode):
+	sun.shadow_enabled=true
+	cam.cull_mask=1
 	var neon: bool = mode==2
 	var smash: bool = mode==3
-	home.visible = mode==1
+	if home: home.visible = mode==1
+	if board: board.visible = mode==5
 	avatar.visible = mode<=3
 	avatar.rotation = Vector3.ZERO
-	factory.visible = smash
+	if factory: factory.visible = smash
 
-	rooms.hall.visible = neon
+	if rooms:
+		rooms.visible=neon
+		rooms.hall.visible=neon
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	cam.fov = 50 if neon else 48
 	cam.position = Vector3(0,3.55,3.39) if neon else Vector3(1.54,4.32,2.81)
@@ -42,6 +59,7 @@ func switch_room(mode):
 		cam.size = 9.35
 		cam.position = Vector3(-1.1,12.,5.3)
 		cam.look_at(Vector3(-1.1,0,0))
+	if mode==5 and board: board.camera()
 	if smash:
 		cam.position = Vector3(0,3.34,3.46)
 		cam.look_at(Vector3(0,.96,-1.14))
@@ -98,11 +116,9 @@ func _ready():
 	env.ambient_light_color = Color("b4c6ee")
 	env.ambient_light_energy = .45
 	cam.environment = env
-	add_child(rooms)
-	add_child(factory)
 	add_child(avatar)
 	avatar.load_model(get_parent().root.path_join("runtime/hero.vrm"))
-	add_child(home)
+	for i in get_parent().packs.NAMES: mount(i,get_parent().packs.create(i))
 	switch_room(1)
 	reset()
 

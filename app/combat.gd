@@ -97,10 +97,13 @@ func setup(world):
 			piece(cube,Vector3(.67,.036,.3),COLORS[i/2],Vector3(0,.42*s,0))
 			var bar = piece(cube,Vector3(.27,.055,.02),Color.WHITE,Vector3(s*.09,0,.15))
 			bar.rotation.z = s*.65
-		var x := (i-1.5)*.76
-		markers.append(piece(self,Vector3(.735,.033,.069),COLORS[i/2],Vector3(x,.032,LINE)))
+		var side = i==0 or i==3
+		var x: float = [-1.12,-.43,.43,1.12][i]
+		if side: cube.rotation.z=PI*.5*signf(x)
+		cube.scale=Vector3(1.,.84,1.) if side else Vector3(1.21,.89,1.)
+		markers.append(piece(self,Vector3(.75 if side else .85,.04,.08),COLORS[i/2],Vector3(x,1.12 if side else .035,LINE)))
 		notes.append(-100.)
-	set_mode(1)
+	set_mode(1 if get_parent().packs.active[1] else 4)
 
 func cancel():
 	history.clear()
@@ -175,7 +178,7 @@ func tick(dt):
 		var cube = cubes[i]
 		if not cube.visible: continue
 		var lag: float = elapsed-notes[i]
-		cube.position = Vector3((i-1.5)*.76,1.07,lane_z(lag))
+		cube.position = Vector3(markers[i].position.x,1.48 if i in [0,3] else .74,lane_z(lag))
 		var fade := clampf((lag-WINDOW)/.30,0.,1.)
 		if fade>=1.:
 			combo = 0
@@ -261,7 +264,8 @@ func step(i,a,b,now):
 				if absf(lag)>WINDOW: continue
 				var pos: Vector3 = cube.position
 				pos.z = lane_z(lag)
-				var bounds := AABB(pos-Vector3(.37,.47,.18),Vector3(.74,.94,.36))
+				var half := Vector3(.43,.36,.25) if pos.y>1. else Vector3(.45,.415,.25)
+				var bounds := AABB(pos-half,half*2.)
 				if cube.visible and bounds.intersects_segment(p,q)!=null:
 					cube.hide()
 					score += 1

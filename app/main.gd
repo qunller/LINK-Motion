@@ -9,7 +9,7 @@ const MESSAGES = {"boot":"正在加载姿态模型", "camera":"正在连接摄�
 	"offline":"无法读取摄像头，请检查权限或占用", "error":"识别程序出错",
 	"timeout":"暂无信号，请按 R 重试"}
 var packs=preload("res://modules.gd").new()
-var stage = preload("res://stage.gd").new()
+var stage
 var preview: ImageTexture
 var box := Rect2(787,51,188,141)
 var udp = PacketPeerUDP.new()
@@ -23,11 +23,11 @@ var font := SystemFont.new()
 var sample := false
 var checking := false
 var finishing := false
-var fight = preload("res://combat.gd").new()
+var fight
 var flash := ""
-var lounge = preload("res://lounge.gd").new()
-var voice = preload("res://commands.gd").new()
-var menu = preload("res://overlay.gd").new()
+var lounge
+var voice
+var menu
 var clock := 0.
 var root: String
 
@@ -38,6 +38,21 @@ func runtime_root():
 
 func _ready():
 	root = runtime_root()
+	if not OS.has_feature("editor"):
+		for required in ["pythonw.exe","tracker.py","runtime/hero.vrm","runtime/pose.task"]:
+			if not FileAccess.file_exists(root.path_join(required)):
+				var message := "找不到游戏运行文件：\n"+root.path_join(required)+"\n\n请从完整的 LINK 文件夹启动，保留 LINK.exe 旁的 engine 文件夹。\n桌面请使用快捷方式，不要单独复制 EXE。"
+				if DisplayServer.get_name()=="headless":
+					printerr(message)
+				else:
+					OS.alert(message,"LINK Motion · 运行文件缺失")
+				get_tree().quit(2)
+				return
+	stage = preload("res://stage.gd").new()
+	fight = preload("res://combat.gd").new()
+	lounge = preload("res://lounge.gd").new()
+	voice = preload("res://commands.gd").new()
+	menu = preload("res://overlay.gd").new()
 	packs.setup(root)
 	add_child(stage)
 	add_child(fight)
@@ -111,7 +126,7 @@ func stop():
 	udp.close()
 
 func _exit_tree():
-	voice.stop()
+	if voice: voice.stop()
 	stop()
 
 func primary():

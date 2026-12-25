@@ -25,6 +25,8 @@
 
 ## 游戏操作
 
+音游内置六首曲目。另有四首[可选练习曲](app/mods/music/README.md)，将 `songs.json` 和四个 Ogg 放在与 `LINK` 文件夹同级的 `runtime/music-private/` 内，重启游戏后共十首。无需重装 rooms.link。音轨来源及授权状态见 [CREDITS.md](CREDITS.md)。
+
 **开发入口**　[主工程总结与进度](PROJECT.md) · [住宅与手机](app/mods/home/README.md) · [Music Game](app/mods/music/README.md) · [废弃工厂](app/mods/factory/README.md) · [棋房](app/mods/board/README.md)
 
 主项目维护共享系统，四个 Mod 分目录开发。完整回归运行 `.\check.ps1`，只读某一模块时从对应目录的 README 和 WORKLOG 开始。

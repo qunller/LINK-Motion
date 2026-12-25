@@ -1,6 +1,7 @@
 config_version=5
 [application]
 config/name="LINK Motion"
+config/icon="res://link.png"
 boot_splash/show_image=false
 run/main_scene="res://main.tscn"
 [display]

@@ -18,6 +18,12 @@ func setup(base):
 func path_for(i):
 	return root.path_join(NAMES[i]+".link")
 
+func open_library():
+	error=""
+	var library=root.path_join("library")
+	if DirAccess.make_dir_recursive_absolute(library)!=OK or OS.shell_open(library)!=OK:
+		error="请手动打开 engine/modules/library"
+
 func toggle(i):
 	error=""
 	if not OS.has_feature("editor"):
@@ -26,8 +32,14 @@ func toggle(i):
 		DirAccess.make_dir_recursive_absolute(library)
 		var archive=library.path_join(path.get_file())
 		var src=path if active[i] else archive
-		if not FileAccess.file_exists(src) or FileAccess.get_sha256(src)!=hashes.get(i,"") or DirAccess.rename_absolute(src,archive if active[i] else path)!=OK:
-			error="模块文件缺失、版本不符或目录不可写"
+		if not FileAccess.file_exists(src):
+			error="缺少 "+path.get_file()+("，请重启游戏" if active[i] else "，请放入安装目录")
+			return false
+		if FileAccess.get_sha256(src)!=hashes.get(i,""):
+			error=path.get_file()+" 版本不符或文件损坏"
+			return false
+		if DirAccess.rename_absolute(src,archive if active[i] else path)!=OK:
+			error="无法移动文件，请检查目录写入权限"
 			return false
 	active[i]=not active[i]
 	return true

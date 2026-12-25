@@ -1,21 +1,30 @@
 extends Node3D
 
 const COLORS = [Color("39f2dc"),Color("ffa24b")]
-const LINE = -1.24
+const LINE = -1.08
 const ARRIVAL = 1.4
-const DURATION = 30.0
+const Rhythm = preload("res://mods/music/rhythm.gd")
+var rhythm_input = Rhythm.new()
+var song := 0
+var first := false
+var duration := 0.0
+var peak := 0
+var misses := 0
+var pool := {}
+var flashes := [0.,0.,0.,0.]
 var music := AudioStreamPlayer.new()
 var level := 0
 var chart := []
 var notes := []
 var total := 0
-const WINDOW = .21
+const WINDOW = .26
+const LATE = .32
 var fx = preload("res://impact.gd").new()
 var combo := 0
-var perfect := 0
 var impact_point := Vector3.ZERO
 var assist := false
-const LENGTH = 1.56
+const STICK_LENGTH = 1.56
+const SWORD_LENGTH = 1.12
 var rhythm := false
 var mode := 3
 var weapons := []
@@ -25,10 +34,10 @@ var score := 0
 var wave := -1
 var blades := []
 var trails := []
-var cubes := []
+var ribbons := [[],[]]
+
 var markers := []
 var history := {}
-var feedback := []
 var stage
 
 func piece(parent, size, color, at, lit=false):
@@ -48,10 +57,10 @@ func piece(parent, size, color, at, lit=false):
 	return obj
 
 func setup(world):
+	rhythm_input.load_local(get_parent().root)
 	stage = world
 	add_child(fx)
 	add_child(music)
-	music.stream = load("res://mods/music/dance.ogg")
 	for i in 2:
 		var blade := Node3D.new()
 		add_child(blade)
@@ -63,14 +72,27 @@ func setup(world):
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		material.vertex_color_use_as_albedo = true
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		streak.material_override = material
 		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(streak)
 		trails.append(streak)
-		piece(blade,Vector3(.061,.23,.061),Color("243351"),Vector3.ZERO)
-		piece(blade,Vector3(.21,.041,.07),COLORS[i],Vector3.UP*.11)
-		piece(blade,Vector3(.057,LENGTH-.12,.057),COLORS[i],Vector3.UP*(LENGTH+.12)*.5)
-		piece(blade,Vector3(.026,LENGTH-.12,.065),Color.WHITE,Vector3.UP*(LENGTH+.12)*.5)
+		piece(blade,Vector3(.066,.22,.066),Color("26344c"),Vector3.ZERO)
+		for y in [-.1,.075,.116]:
+			piece(blade,Vector3(.09,.02,.09),COLORS[i],Vector3.UP*y)
+		for width in [.115,.076,.045]:
+			var core:bool=width<.05
+			var rod=piece(blade,Vector3(width,SWORD_LENGTH-.12,width),Color.WHITE if core else COLORS[i],Vector3.UP*(SWORD_LENGTH+.12)*.5)
+			var tube:=CapsuleMesh.new()
+			tube.radius=width*.5
+			tube.height=SWORD_LENGTH-.12
+			rod.mesh=tube
+			rod.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if not core:
+				var mat=rod.material_override
+				mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+				mat.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+				mat.albedo_color=Color(COLORS[i],.24 if width>.1 else .78)
 		var light_parts = blade.get_children()
 		var stick := Node3D.new()
 		blade.add_child(stick)
@@ -88,25 +110,16 @@ func setup(world):
 			stick.add_child(bar)
 		weapons.append([null,light_parts,stick])
 	for i in 4:
-		var cube := Node3D.new()
-		add_child(cube)
-		cubes.append(cube)
-		piece(cube,Vector3(.67,.87,.28),COLORS[i/2]*Color(.56,.56,.56),Vector3.ZERO,true)
-		for s in [-1,1]:
-			piece(cube,Vector3(.036,.87,.3),COLORS[i/2],Vector3(.32*s,0,0))
-			piece(cube,Vector3(.67,.036,.3),COLORS[i/2],Vector3(0,.42*s,0))
-			var bar = piece(cube,Vector3(.27,.055,.02),Color.WHITE,Vector3(s*.09,0,.15))
-			bar.rotation.z = s*.65
 		var side = i==0 or i==3
 		var x: float = [-1.12,-.43,.43,1.12][i]
-		if side: cube.rotation.z=PI*.5*signf(x)
-		cube.scale=Vector3(1.,.84,1.) if side else Vector3(1.21,.89,1.)
 		markers.append(piece(self,Vector3(.75 if side else .85,.04,.08),COLORS[i/2],Vector3(x,1.12 if side else .035,LINE)))
-		notes.append(-100.)
+
 	set_mode(1 if get_parent().packs.active[1] else 4)
 
 func cancel():
 	history.clear()
+	for ribbon in ribbons: ribbon.clear()
+	rhythm_input.samples.clear()
 	for streak in trails:
 		streak.hide()
 	for blade in blades:
@@ -116,6 +129,9 @@ func set_mode(index):
 	mode = index
 	rhythm = index==2
 	stage.switch_room(index)
+	if rhythm:
+		stage.calibrate()
+		Rhythm.view(stage,first)
 	music.stop()
 	stage.reset()
 	for weapon in weapons:
@@ -123,26 +139,56 @@ func set_mode(index):
 			item.visible = rhythm
 		weapon[2].visible = index==3
 	combo = 0
-	perfect = 0
 	cancel()
 	for line in markers: line.visible = rhythm
-	for cube in cubes: cube.hide()
+	for note in notes: note.node.hide()
+	notes.clear()
+	flashes.fill(0.)
+	peak=0
+	misses=0
 	running = false
 	elapsed = 0.
-	feedback.clear()
 	wave = -1
 	score = 0
 	chart.clear()
-	notes.fill(-100.)
-	var pattern := [1,2,0,3,2,1,3,0]
-	var beat := 4
-	while beat<63:
-		var lane: int = pattern[chart.size()%pattern.size()]
-		chart.append([beat*60./128.,lane])
-		if level==2 and beat%16==12:
-			chart.append([beat*60./128.,3-lane])
-		beat += [6,4,3][level]
-	total = chart.size()
+	if rhythm:
+		var track = rhythm_input.songs[song]
+		music.stream=track.audio if track.has("audio") else load("res://mods/music/"+track.file+".ogg")
+		duration=track.bars*240./track.bpm
+		chart=rhythm_input.build(song,level)
+	total=chart.size()
+
+func change_view():
+	first=not first
+	Rhythm.view(stage,first)
+
+func spawn_note(event):
+	var key:int=event[1]
+	if not pool.has(key): pool[key]=[]
+	var node=null
+	for item in pool[key]:
+		if not item.visible:
+			node=item
+			break
+	if node==null:
+		node=Rhythm.make_note(self,key)
+		pool[key].append(node)
+	node.show()
+	notes.append({"node":node,"at":event[0],"lane":key})
+
+func resolve(note, cut:=Vector3.ZERO):
+	var lane:int=note.lane
+	note.node.hide()
+	notes.erase(note)
+	if cut==Vector3.ZERO:
+		misses+=1
+		combo=0
+		return
+	score+=1
+	combo+=1
+	peak=maxi(combo,peak)
+	flashes[lane]=1.
+	fx.burst(note.node.position,COLORS[lane/2],lane/2,cut)
 
 func restart():
 	if mode==3:
@@ -158,46 +204,92 @@ func lane_z(lag):
 	return LINE+lag*2.+minf(lag,0.)**3*2.4
 
 func tick(dt):
+	draw_ribbons(Time.get_ticks_msec())
 	if not running: return
-	elapsed = minf(DURATION,elapsed+dt)
+	var previous:=elapsed
+	elapsed+=dt
 	if music.playing and dt>0 and dt<.1:
 		var at := music.get_playback_position()+AudioServer.get_time_since_last_mix()-AudioServer.get_output_latency()
-		if at>0: elapsed = maxf(elapsed-dt,at)
-	if elapsed>=DURATION:
-		running = false
-		music.stop()
-		feedback.clear()
-		for cube in cubes: cube.hide()
-		return
+		if at>0: elapsed=maxf(previous,at)
 	while wave+1<chart.size() and chart[wave+1][0]-ARRIVAL<=elapsed:
 		wave+=1
-		var lane = chart[wave][1]
-		notes[lane] = chart[wave][0]
-		cubes[lane].show()
-	for i in 4:
-		var cube = cubes[i]
-		if not cube.visible: continue
-		var lag: float = elapsed-notes[i]
-		cube.position = Vector3(markers[i].position.x,1.48 if i in [0,3] else .74,lane_z(lag))
-		var fade := clampf((lag-WINDOW)/.30,0.,1.)
-		if fade>=1.:
-			combo = 0
-			cube.hide()
-		for mesh in cube.get_children():
-			var mat = mesh.material_override
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if fade>0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-			mat.albedo_color.a = 1.-fade
-	while feedback.size() and elapsed-feedback[0].time>.55: feedback.pop_front()
+		spawn_note(chart[wave])
+	for lane in 4:
+		flashes[lane]=move_toward(flashes[lane],0.,dt*3.4)
+	for note in notes.duplicate():
+		var lag:float=elapsed-note.at
+		var lane:int=note.lane
+		var pos:=Vector3(markers[lane].position.x,1.48 if lane in [0,3] else .74,lane_z(lag))
+		note.node.position=pos
+		if lag>LATE:
+			resolve(note)
+	if elapsed>=duration:
+		elapsed=duration
+		running=false
+		music.stop()
+		for note in notes.duplicate(): resolve(note)
+
+# Use projected cutting motion, not motion toward the camera. Raising the
+# sword through an inner lane must leave the next low cube untouched.
+func contact(p:Vector3,q:Vector3,at:float,cut:Vector3) -> bool:
+	var best=null
+	var error:=INF
+	for note in notes:
+		var lag:float=at-note.at
+		if lag < -WINDOW or lag>LATE or absf(lag)>=error: continue
+		var low:bool=note.lane in [1,2]
+		if low and (cut.y>-.48 or -cut.y<absf(cut.x)*.48): continue
+		if not low and absf(cut.x)<.35: continue
+		var center:Vector3=note.node.position
+		center.z=LINE
+		var half:=Vector3(.36,.34,.75 if assist else .68)
+		if not low:
+			center.y-=.09
+			half=Vector3(.48,.46,.84 if assist else .78)
+		if AABB(center-half,half*2.).intersects_segment(p.lerp(q,.16),q)==null: continue
+		best=note
+		error=absf(lag)
+	if best==null: return false
+	resolve(best,cut)
+	return true
+
+func draw_ribbons(now:int):
+	for i in 2:
+		var strip:Array=ribbons[i]
+		while strip.size() and now-strip[0].time>=145: strip.pop_front()
+		trails[i].hide()
+		if not fx.enabled or strip.size()<2: continue
+		var mesh:ImmediateMesh=trails[i].mesh
+		mesh.clear_surfaces()
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for pair in strip:
+			var fade:=clampf(1.-(now-pair.time)/145.,0.,1.)
+			mesh.surface_set_color(Color(COLORS[i],.11*fade))
+			mesh.surface_add_vertex(pair.a)
+			mesh.surface_set_color(Color(COLORS[i],.84*fade))
+			mesh.surface_add_vertex(pair.b)
+		mesh.surface_end()
+		# Narrow luminous edge follows the actual tip path.
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for pair in strip:
+			var fade:=clampf(1.-(now-pair.time)/145.,0.,1.)
+			mesh.surface_set_color(Color(COLORS[i],.15*fade))
+			mesh.surface_add_vertex(pair.b.lerp(pair.a,.072))
+			mesh.surface_set_color(Color(Color.WHITE,.86*fade))
+			mesh.surface_add_vertex(pair.b)
+		mesh.surface_end()
+		trails[i].show()
 
 func follow(now):
 	if mode not in [2,3] or (mode==3 and stage.factory.turning):
 		cancel()
 		return
 	for i in 2:
-		trails[i].hide()
 		var wrist := i+15
 		if not stage.last_body.has_all([wrist,wrist-2]):
 			history.erase(i)
+			ribbons[i].clear()
+			rhythm_input.samples.erase(i)
 			blades[i].hide()
 			continue
 		var hand: Vector3 = stage.avatar.hands.get(i,stage.parts[wrist].position if stage.parts.has(wrist) else Vector3.ZERO)
@@ -205,16 +297,22 @@ func follow(now):
 		axis.z = -axis.z
 		if axis.length()<.075:
 			history.erase(i)
+			ribbons[i].clear()
+			rhythm_input.samples.erase(i)
 			blades[i].hide()
 			continue
 		var dir := axis.normalized()
 		# Soft assist projects mostly sideways swings slightly toward the target.
 		if assist and dir.z<.38:
 			dir = (dir+Vector3.FORWARD*.19).normalized()
+		if rhythm:
+			var filtered=rhythm_input.filtered(i,hand,dir,now)
+			hand=filtered[0]
+			dir=filtered[1]
 		var blade = blades[i]
 		blade.show()
 		blade.transform = Transform3D(Basis(Quaternion(Vector3.UP,dir)),hand)
-		step(i,hand+dir*.12,hand+dir*LENGTH,now)
+		step(i,hand+dir*.12,hand+dir*(SWORD_LENGTH if rhythm else STICK_LENGTH),now)
 
 func step(i,a,b,now):
 	var old = history.get(i)
@@ -229,28 +327,22 @@ func step(i,a,b,now):
 		speed = 0.
 	entry.cool = old.cool
 	entry.quiet = old.quiet+dt if speed<1.05 else 0
-	entry.armed = old.armed or entry.quiet>90 or now-old.cool>340
-	if speed<1.38 or travel<.043 or not entry.armed or now<entry.cool:
-		return
+	entry.armed = old.armed or entry.quiet>90 or now-old.cool>(170 if rhythm else 340)
+	var moving:bool=speed>=(1.05 if rhythm else 1.38) and travel>=(.032 if rhythm else .043) and entry.armed and now>=entry.cool
+	var cut:Vector3=(a.lerp(b,.72)-old.a.lerp(old.b,.72))*1000./dt
+	if rhythm and fx.enabled and travel>.018:
+		var strip:Array=ribbons[i]
+		if strip.is_empty() or strip.back().time!=old.time:
+			strip.clear()
+			strip.append({"a":old.a,"b":old.b,"time":old.time})
+		if (old.b-old.a).normalized().dot((b-a).normalized())>-.89:
+			strip.append({"a":a,"b":b,"time":now})
+	if not moving: return
 	var before: Vector3 = (old.b-old.a).normalized()
 	var after: Vector3 = (b-a).normalized()
 	if before.dot(after)<-.89:
 		return
 	var steps := maxi(1,ceili(travel/.035))
-	if fx.enabled and mode!=3:
-		var mesh: ImmediateMesh = trails[i].mesh
-		mesh.clear_surfaces()
-		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for j in range(steps+1):
-			var weight := float(j)/steps
-			var base: Vector3 = old.a.lerp(a,weight)
-			var direction := before.slerp(after,weight)
-			mesh.surface_set_color(Color(COLORS[i],.02))
-			mesh.surface_add_vertex(base+direction*.1)
-			mesh.surface_set_color(Color(COLORS[i],.52*weight))
-			mesh.surface_add_vertex(base+direction*(LENGTH-.12))
-		mesh.surface_end()
-		trails[i].show()
 	var smashed := 0
 	for n in range(1,steps+1):
 		var f := float(n)/steps
@@ -258,26 +350,10 @@ func step(i,a,b,now):
 		var q: Vector3 = p+before.slerp(after,f)*lerpf(old.a.distance_to(old.b),a.distance_to(b),f)
 		if rhythm:
 			if not running: return
-			for cube in cubes:
-				if not cube.visible: continue
-				var lag: float = elapsed-notes[cubes.find(cube)]-(1.-f)*dt*.001
-				if absf(lag)>WINDOW: continue
-				var pos: Vector3 = cube.position
-				pos.z = lane_z(lag)
-				var half := Vector3(.43,.36,.25) if pos.y>1. else Vector3(.45,.415,.25)
-				var bounds := AABB(pos-half,half*2.)
-				if cube.visible and bounds.intersects_segment(p,q)!=null:
-					cube.hide()
-					score += 1
-					var exact := absf(lag)<=.135
-					combo += 1
-					if exact:
-						perfect += 1
-					feedback.append({"time":elapsed,"pos":pos,"grade":"Perfect" if exact else "Good"})
-					fx.burst(pos,COLORS[cubes.find(cube)/2],exact,i)
-					entry.cool = now+180
-					entry.armed = false
-					return
+			if contact(p,q,elapsed-(1.-f)*dt*.001,cut):
+				entry.cool=now+135
+				entry.armed=false
+				return
 		elif mode==3:
 			if stage.factory.strike(p,q,(b-old.b)*1000./dt,fx):
 				smashed += 1

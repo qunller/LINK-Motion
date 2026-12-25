@@ -15,7 +15,13 @@ function Invoke-LinkCheck([string[]]$Options,[string]$Marker='') {
     }
     if ($Marker) { $lines | Where-Object { $_ -match ' OK$' } }
 }
-if (!(Test-Path "$project/.godot/imported/dance.ogg-*.oggvorbisstr")) { Invoke-LinkCheck @('--import') }
+foreach ($audio in Get-ChildItem -LiteralPath "$project/mods/music" -Filter '*.ogg') {
+    $cached = Get-ChildItem -Path "$project/.godot/imported/$($audio.Name)-*.oggvorbisstr" -ErrorAction SilentlyContinue
+    if (!$cached -or $audio.LastWriteTimeUtc -gt $cached[0].LastWriteTimeUtc) {
+        Invoke-LinkCheck @('--import')
+        break
+    }
+}
 if ($Module -ne 'all') {
     foreach ($script in Get-ChildItem -LiteralPath "$project/mods/$Module" -Filter '*.gd') {
         Invoke-LinkCheck @('--check-only','--script',"res://mods/$Module/$($script.Name)")

@@ -53,7 +53,28 @@ func _ready():
 		menu.setup(self)
 		fight.fx.volume = 0
 		menu.toggle()
-		menu.selected = 8
+		assert(menu.options().slice(0,4)==["继续游戏","选择模块","模块管理","设置"])
+		menu.selected = 1
+		menu.activate()
+		assert(menu.options().size()==5)
+		if packs.active[2]:
+			menu.selected = 1
+			menu.activate()
+			menu.toggle()
+			menu.activate()
+			assert(menu.options()[1]=="开始游戏")
+			menu.selected = 1
+			menu.activate()
+			assert(fight.running and not menu.opened)
+			menu.toggle()
+			menu.activate()
+			assert(menu.options()[2]=="退出到选曲")
+			menu.selected = 2
+			menu.activate()
+			assert(not fight.running and fight.mode==2)
+			menu.toggle()
+		else: menu.toggle()
+		menu.selected = 3
 		menu.activate()
 		assert(menu.opened and menu.settings)
 		menu.toggle()
@@ -105,10 +126,34 @@ func primary():
 	queue_redraw()
 
 func difficulty(n):
-	if fight.mode!=2: return
+	if fight.mode!=2 or fight.running: return
 	fight.level=n
 	fight.set_mode(2)
 	queue_redraw()
+
+func select_song(delta):
+	if not fight.rhythm or fight.running: return
+	fight.song=posmod(fight.song+delta,fight.rhythm_input.songs.size())
+	fight.set_mode(2)
+	queue_redraw()
+
+func music_swipe(controls,now):
+	if not fight.rhythm or fight.running or menu.opened: return
+	var step:Vector2i=fight.rhythm_input.swipe(controls,now)
+	if step.y: select_song(step.y)
+	if step.x: difficulty(posmod(fight.level+step.x,3))
+
+func music_click(pos):
+	if Rect2(876,648,112,40).has_point(pos):
+		menu.toggle()
+	elif fight.running:
+		if Rect2(12,648,122,40).has_point(pos): menu.room(2)
+	elif Rect2(26,598,398,78).has_point(pos):
+		select_song(-1 if pos.x<225 else 1)
+	elif Rect2(435,598,330,78).has_point(pos):
+		difficulty(clampi(int((pos.x-435)/110.),0,2))
+	elif Rect2(776,598,212,48).has_point(pos):
+		primary()
 
 func rotate_factory(dir):
 	if fight.mode!=3: return
@@ -119,6 +164,8 @@ func _input(event):
 	if menu.opened:
 		menu.handle(event)
 		get_viewport().set_input_as_handled()
+	elif fight.rhythm and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		music_click(get_local_mouse_position())
 	elif event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT and fight.mode==5 and lounge.mouse_drag:
 		lounge.mouse_drag=false
 		lounge.board.drop(get_local_mouse_position())
@@ -131,7 +178,6 @@ func _input(event):
 			if pos.x<338: menu.room(clampi(int(pos.x/67)+1,1,5))
 			elif pos.x<505: primary()
 		elif lounge.visible: lounge.click(pos)
-		elif fight.mode==2 and Rect2(16,283,219,46).has_point(pos): difficulty(clampi(int((pos.x-16)/73.),0,2))
 
 func _unhandled_key_input(event):
 	if not event.is_pressed() or event.is_echo():
@@ -141,10 +187,13 @@ func _unhandled_key_input(event):
 			menu.room(fight.mode%5+1 if event.keycode==KEY_TAB else event.keycode-KEY_1+1)
 		KEY_F:
 			if fight.mode in [3,5]: lounge.action(3)
+			elif fight.rhythm: fight.change_view()
 			elif fight.mode==1: stage.home.change_view()
 		KEY_P:
 			if fight.mode==1 and stage.home.first: lounge.action(0)
+		KEY_UP: select_song(-1)
 		KEY_DOWN:
+			if fight.rhythm: select_song(1)
 			if fight.mode==1: lounge.phone.send("next")
 		KEY_V:
 			voice.toggle()
@@ -177,7 +226,7 @@ func _unhandled_key_input(event):
 
 func advance_game(dt):
 	clock += dt
-	if stage.rooms: stage.rooms.animate(clock)
+	if stage.rooms: stage.rooms.animate(fight.elapsed if fight.running else clock, fight.rhythm_input.songs[fight.song].bpm)
 	fight.fx.advance(dt)
 	if fight.mode==1:
 		stage.home.advance(dt)
@@ -241,6 +290,7 @@ func _process(_delta):
 				var was_open: bool = menu.opened
 				menu.hands(controls,last)
 				if not was_open and not menu.opened:
+					if fight.rhythm and not menu.together and last>=menu.ready_at: music_swipe(controls,last)
 					if fight.mode in [2,3]: stage.follow(data.world,controls,true)
 
 					if (not menu.together or lounge.phone.pid>0) and last>=menu.ready_at: lounge.hands(controls,last)
@@ -291,7 +341,7 @@ func _process(_delta):
 				if "--menu" in OS.get_cmdline_user_args():
 					menu.toggle()
 					if "--options" in OS.get_cmdline_user_args():
-						menu.selected = 8
+						menu.selected = 3
 						menu.activate()
 				if stage.rooms: stage.rooms.animate(1.4)
 				finishing = true
@@ -364,6 +414,9 @@ func panel(x,y,w,h):
 	draw_style_box(style,Rect2(x,y,w,h))
 
 func _draw():
+	if fight.rhythm:
+		draw_blocks()
+		return
 	panel(16,641,968,45)
 	for j in 5: label(28+67*j,670,str(j+1)+" "+["家","音游","工厂","模块","棋房"][j],LEFT if j+1==fight.mode else DIM,14)
 	label(375,670,"空格 "+["回厅","开局","刷新","管理","新局"][fight.mode-1],INK,14)
@@ -376,13 +429,12 @@ func _draw():
 		label(32,57,"我的家",INK,23)
 		label(32,91,"P 手机 · ↓ 翻页" if stage.home.first else "WASD 移动 · F 视角",DIM,15)
 		return
-	var neon: bool = fight.rhythm
 	var smash: bool = fight.mode==3
-	var accent := LEFT if neon else Color("ffd287")
+	var accent := Color("ffd287")
 	panel(16,16,219,105)
 	draw_circle(Vector2(36,39),5,accent)
-	label(49,44,"L I N K   /   "+("BAY 03" if smash else ("PULSE" if neon else "LODGE")),accent,15)
-	label(31,78,"废弃工厂" if smash else ("Music Game" if neon else "松木剑馆"),INK,23)
+	label(49,44,"L I N K   /   "+("BAY 03" if smash else "LODGE"),accent,15)
+	label(31,78,"废弃工厂" if smash else "松木剑馆",INK,23)
 	label(31,105,("左棍  " if smash else "左剑  ")+("在线" if fight.blades[0].visible else "—"),LEFT,13)
 	label(134,105,("右棍  " if smash else "右剑  ")+("在线" if fight.blades[1].visible else "—"),RIGHT,13)
 	if menu.show_camera:
@@ -408,32 +460,64 @@ func _draw():
 		label(31,165,["北  01","东  02","南  03","西  04"][stage.factory.heading]+"    ·    连续破坏",INK,16)
 		label(31,222,"%.1f m    × %d" % [stage.factory.distance,stage.factory.broken],INK,14)
 		label(31,193,"W 前进 · 左转 / 右转",RIGHT,15)
-	elif neon:
-		draw_blocks()
 
 func draw_blocks():
-	panel(16,133,219,135)
-	label(31,162,"命中数",DIM,14)
-	label(31,201,"%02d / %d" % [fight.score,fight.total],INK,30)
-	label(148,199,"%.1f s" % (fight.DURATION-fight.elapsed),LEFT,17)
-	draw_rect(Rect2(32,216,183,4),Color("29435b"))
-	draw_rect(Rect2(32,216,183.*(fight.DURATION-fight.elapsed)/fight.DURATION,4),LEFT)
-	label(31,249,"Perfect  %d     连击  %d" % [fight.perfect,fight.combo],INK,15)
-	panel(16,283,219,46)
-	for j in 3: label(32+j*73,312,["简单","中等","困难"][j],LEFT if fight.level==j else DIM,16)
-	panel(16,339,219,60)
-	label(30,365,"EDM Detection Mode",INK,14)
-	label(30,386,"Kevin MacLeod · 128 BPM",DIM,13)
-	if not fight.running:
-		panel(356,56,288,49)
-		label(382,88,"按空格开始   ·   30 秒" if fight.wave<0 else "挑战结束   ·   空格再来一局",LEFT,18)
-	elif fight.notes.any(func(t): return absf(fight.elapsed-t)<=fight.WINDOW):
-		draw_arc(Vector2(500,78),16,0,TAU,48,LEFT,3,true)
-	for msg in fight.feedback:
-		var age: float = fight.elapsed-msg.time
-		var p: Vector2 = stage.cam.unproject_position(msg.pos+Vector3.UP*.65)
-		label(p.x-49,p.y-age*72,msg.grade,Color("132744"),29)
-		label(p.x-50,p.y-age*72-2,msg.grade,Color("ffea98"),29)
+	var track=fight.rhythm_input.songs[fight.song]
+	var seconds:=ceili(fight.duration-fight.elapsed)
+	var timer:="%d:%02d" % [seconds/60,seconds%60]
+	var levels:=["Easy","Middle","Hard"]
+	if menu.show_camera and preview:
+		draw_texture_rect(preview,Rect2(856,14,128,128.*box.size.y/box.size.x),false)
+	if state!="live" or points.is_empty():
+		panel(285,9,430,36)
+		draw_string(font,Vector2(289,33),MESSAGES[state] if state!="live" else "等待追踪",HORIZONTAL_ALIGNMENT_CENTER,422,14,INK)
+	if fight.running:
+		panel(12,12,232,68)
+		label(26,39,track.title,INK,16)
+		label(26,65,levels[fight.level]+"    "+timer,LEFT,14)
+		draw_rect(Rect2(0,0,1000.*fight.elapsed/fight.duration,3),LEFT)
+		panel(12,648,122,40)
+		label(24,674,"2   返回选曲",INK,15)
+		panel(332,648,336,40)
+		label(352,674,"击中  %d / %d     漏击  %d     连击  %d" % [fight.score,fight.total,fight.misses,fight.combo],INK,15)
+	else:
+		panel(26,598,398,78)
+		label(42,646,"↑",LEFT,22)
+		label(385,646,"↓",LEFT,22)
+		label(82,627,track.title,INK,19)
+		label(82,655,"%02d / %02d     %d BPM     %s" % [fight.song+1,fight.rhythm_input.songs.size(),track.bpm,timer],LEFT,14)
+		panel(435,598,330,78)
+		for j in 3:
+			draw_string(font,Vector2(435+j*110,644),levels[j],HORIZONTAL_ALIGNMENT_CENTER,110,18,LEFT if j==fight.level else DIM)
+			if j==fight.level: draw_rect(Rect2(455+j*110,656,70,3),LEFT)
+		panel(776,598,212,48)
+		label(818,629,"空格   开始游戏",LEFT,17)
+		panel(26,551,739,38)
+		label(43,576,"单手上下挥选曲      左右滑选难度      低轨下砍  ·  两侧横挥      T  回中",INK,15)
+		if fight.wave>=0:
+			panel(325,55,350,44)
+			label(347,84,"击中 %d     漏击 %d     最高连击 %d" % [fight.score,fight.misses,fight.peak],RIGHT,17)
+	panel(876,648,112,40)
+	label(892,674,"Esc  菜单",INK,15)
+	if not fight.running: return
+	for lane in 4:
+		var target:=Vector3(fight.markers[lane].position.x,1.48 if lane in [0,3] else .74,fight.LINE)
+		var center:Vector2=stage.cam.unproject_position(target)
+		var radius:float=absf(stage.cam.unproject_position(target+Vector3.RIGHT*.33).x-center.x)
+		var flash:float=fight.flashes[lane]
+		var tint:Color=LEFT if lane<2 else RIGHT
+		var bright:=absf(flash)
+		if not fight.running: continue
+		for note in fight.notes:
+			if note.lane!=lane: continue
+			var lag:float=fight.elapsed-note.at
+			if -fight.WINDOW<=lag and lag<=fight.LATE: bright=maxf(.5,bright)
+		for x in [-1,1]:
+			for y in [-1,1]:
+				var corner:Vector2=center+Vector2(x,y)*radius
+				var color:=Color(tint,.44+bright*.56)
+				draw_line(corner,corner-Vector2(x*radius*.38,0),color,2+bright*3,true)
+				draw_line(corner,corner-Vector2(0,y*radius*.38),color,2+bright*3,true)
 
 func test_mapping():
 	var pts := []
@@ -449,20 +533,8 @@ func test_mapping():
 	pts[16][2] = 1
 	update_pose(pts,1.5)
 	assert(raised(16) and points[16].x<box.get_center().x)
-	for difficulty_id in 3:
-		fight.level = difficulty_id
-		menu.room(2)
-		fight.restart()
-		fight.music.stop()
-		for n in 600:
-			fight.tick(.05)
-			for cube in fight.cubes:
-				if cube.visible and absf(cube.position.z-fight.LINE)<.055:
-					var pos: Vector3 = cube.position
-					fight.cancel()
-					fight.step(0,pos+Vector3.BACK,pos+Vector3.BACK*.5,1000+n*50)
-					fight.step(0,pos+Vector3.BACK,pos,1045+n*50)
-		assert(fight.score==fight.total)
+	menu.room(2)
+	preload("res://mods/music/tests.gd").run(fight)
 	stage.calibrate()
 	stage.move_from({11:Vector2(70,0),12:Vector2(130,0)})
 	for i in 30:
@@ -481,6 +553,7 @@ func test_mapping():
 			var reach := direction if i==1 else -direction
 			body[i+15] = body[i+13]+Vector3(reach.x,reach.y,-reach.z)*.3
 		stage.render_pose(body,false)
+		fight.rhythm_input.samples.clear() # Isolate raw forearm mapping from temporal filtering.
 		fight.follow(3000+n*40)
 		assert(fight.blades[0].position.x<0 and fight.blades[1].position.x>0)
 		assert(fight.blades[1].basis.y.dot(direction)>.999)
@@ -501,8 +574,8 @@ func test_mapping():
 	hands[16].y+=32
 	menu.hands(hands,20200)
 	assert(menu.opened)
-	menu.rects = [Rect2(214,215,278,68),Rect2(508,215,278,68),Rect2(214,296,278,68),Rect2(508,296,278,68),Rect2(214,377,278,68)]
-	hands[16] = Vector2(25,44)
+	menu.rects = [Rect2(214,240,278,68)]
+	hands[16] = Vector2(25,26)
 	for frame in 12:
 		menu.hands(hands,20500+frame*100)
 	assert(not menu.opened and fight.mode==3)
@@ -514,7 +587,7 @@ func test_mapping():
 	assert(fight.mode==1 and not menu.opened)
 	assert(not lounge.phone.swipe(.6,1000) and lounge.phone.swipe(-.2,1200))
 	assert(not lounge.phone.swipe(-.4,1400))
-	assert(absf(fight.music.stream.get_length()-30.)<.1)
+	assert(absf(fight.music.stream.get_length()-fight.duration)<.1)
 	menu.room(5)
 	var board = lounge.board
 	for k in 3:

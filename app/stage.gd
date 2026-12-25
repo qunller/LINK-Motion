@@ -79,12 +79,12 @@ func calibrate():
 	offset = Vector3.ZERO
 	swing = 0.
 
-func move_from(points):
+func move_from(points, music:=false):
 	if not points.has_all([11,12]):
 		return
 	var span: float = absf(points[11].x-points[12].x)
 	var x: float = (points[11].x+points[12].x)*.5
-	if span<18:
+	if span<(12 if music else 18):
 		return
 	if origin.y==0:
 		origin = Vector2(x,span)
@@ -92,6 +92,10 @@ func move_from(points):
 	var depth := offset.z
 	if absf(sin(facing))<.44:
 		depth = clampf(-1.55*(1.-origin.y/span),-.50,.50)
+	if music:
+		# Use the initial shoulder span so turning does not amplify a sidestep.
+		lateral=clampf((x-origin.x)*.42/origin.y,-.32,.32)
+		depth=clampf(depth*.24,-.10,.10) if absf(sin(facing))<.44 else offset.z
 	var goal := Vector3(lateral,0,depth)
 	var before := offset
 	if goal.distance_to(offset)>.028:
@@ -138,7 +142,7 @@ func reset():
 	render_pose(rest,true)
 
 func follow(world, visible_ids, mirrored):
-	move_from(visible_ids)
+	move_from(visible_ids,rooms!=null and rooms.visible)
 	var next := {}
 	var low := 0.86
 	var has_feet := false

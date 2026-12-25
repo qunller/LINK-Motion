@@ -40,11 +40,14 @@ modules=dst/'modules'
 library=modules/'library'
 library.mkdir(parents=True,exist_ok=True)
 hashes={}
+downloads=Path('downloads')
+downloads.mkdir(exist_ok=True)
 for key,name in {1:'home',2:'rooms',3:'factory',5:'board'}.items():
     content=Path('app','mods','music' if key==2 else name,name+'.gd').read_bytes()
     hashes[key]=hashlib.sha256(content).hexdigest()
     filename=name+'.link'
-    path=(library if (library/filename).exists() else modules)/filename
+    (downloads/filename).write_bytes(content)
+    path=(library if (library/filename).exists() and not (modules/filename).exists() else modules)/filename
     path.write_bytes(content)
 Path('app/module_hashes.gd').write_text('extends RefCounted\nconst FILES='+repr(hashes)+'\n')
 

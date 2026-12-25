@@ -41,11 +41,29 @@ func sound(bell,side):
 	player.finished.connect(player.queue_free)
 	player.play()
 
-func burst(at,color,bell,side):
-	sound(bell,side)
+func burst(at,color,side,cut:Vector3):
+	sound(true,side)
 	if not enabled:
 		return
-	for n in 22:
+	var direction:=Vector3(cut.x,cut.y,0.).normalized()
+	var normal:=Vector3(-direction.y,direction.x,0.)
+	# Eight spinning pieces retain the volume of the cube at impact.
+	for n in 8:
+		var chunk:=MeshInstance3D.new()
+		var shape:=BoxMesh.new()
+		shape.size=Vector3.ONE*.255
+		chunk.mesh=shape
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_color=color
+		mat.emission_enabled=true
+		mat.emission=color*(.72 if n%3==0 else .26)
+		chunk.material_override=mat
+		add_child(chunk)
+		var offset:=Vector3(1 if n&1 else -1,1 if n&2 else -1,1 if n&4 else -1)
+		chunk.position=at+offset*.13
+		var launch:=offset*.78+normal*signf(offset.dot(normal))*1.46+direction*.83
+		particles.append([chunk,launch,.42,offset*randf_range(4.,10.)])
+	for n in 32:
 		var particle := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3(.03,.03,randf_range(.06,.23))
@@ -70,4 +88,8 @@ func advance(dt):
 		else:
 			p[1].y -= dt*6.
 			p[0].position += dt*p[1]
-			p[0].scale = Vector3.ONE*(p[2]/.34)
+			if p.size()>3:
+				p[0].rotation+=p[3]*dt
+				p[0].scale=Vector3.ONE*minf(1.,p[2]/.34)
+			else:
+				p[0].scale=Vector3.ONE*(p[2]/.34)

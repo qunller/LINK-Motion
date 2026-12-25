@@ -4,6 +4,9 @@ var game
 var opened := false
 var settings := false
 var confirm := false
+const MOD_IDS = [1,2,3,5]
+enum Page { MAIN, MODULES, MUSIC }
+var page := Page.MAIN
 var brightness := 100
 var together := 0
 var raised_at := 0
@@ -48,7 +51,8 @@ func apply_light():
 	game.stage.cam.environment.adjustment_enabled = true
 	game.stage.cam.environment.adjustment_brightness = brightness*.01
 
-func change(open,opts=false,ask=false):
+func change(open,opts=false,ask=false,next_page=Page.MAIN):
+	page = next_page
 	settings = opts
 	confirm = ask
 	opened = open
@@ -69,13 +73,20 @@ func change(open,opts=false,ask=false):
 	game.queue_redraw()
 
 func toggle():
-	change(not opened or settings or confirm)
+	change(not opened or settings or confirm or page!=Page.MAIN)
 
 func options():
 	if confirm:
 		return ["取消","确认退出到桌面"]
+	if page==Page.MODULES:
+		var items := []
+		for id in MOD_IDS:
+			items.append(game.packs.TITLES[id]+("" if game.packs.active[id] else " · 未安装"))
+		return items+["返回"]
+	if page==Page.MUSIC:
+		return ["继续本局","重新开始","退出到选曲","返回"] if game.fight.running else ["返回选曲","开始游戏","选择模块","返回"]
 	if not settings:
-		return ["继续游戏",["回到客厅","开始 / 重开","刷新物品","模块管理","重新开局"][game.fight.mode-1],"两居室","Music Game","废弃工厂","模块管理","棋房","校准中心","设置","退出到桌面"]
+		return ["继续游戏","选择模块","模块管理","设置","校准中心","退出到桌面"]
 	return ["音量   ‹  %d%%  ›" % roundi(game.fight.fx.volume*100),"亮度   ‹  %d%%  ›" % brightness,
 		"离线语音    "+game.voice.status,"相机预览    "+flag(show_camera),"命中粒子    "+flag(game.fight.fx.enabled),
 		"向前辅助    "+flag(game.fight.assist),"固定站姿    "+flag(game.stage.compact),
@@ -121,18 +132,32 @@ func activate(delta=1):
 			toggle()
 	elif settings:
 		adjust(selected,delta)
-	else:
+	elif page==Page.MODULES:
+		if selected==MOD_IDS.size(): toggle()
+		elif MOD_IDS[selected]==game.fight.mode: change(false)
+		else: room(MOD_IDS[selected])
+	elif page==Page.MUSIC:
 		match selected:
 			0: change(false)
 			1:
-				game.primary()
 				change(false)
-			2,3,4,5,6: room(selected-1)
-			7:
+				game.primary()
+			2:
+				if game.fight.running: room(2)
+				else: change(true,false,false,Page.MODULES)
+			3: toggle()
+	else:
+		match selected:
+			0:
+				if game.fight.mode==2: change(true,false,false,Page.MUSIC)
+				else: change(false)
+			1: change(true,false,false,Page.MODULES)
+			2: room(4)
+			3: change(true,true)
+			4:
 				game.stage.calibrate()
 				change(false)
-			8: change(true,true)
-			9: change(true,false,true)
+			5: change(true,false,true)
 
 func command(cmd):
 	match cmd:
@@ -148,6 +173,7 @@ func command(cmd):
 			if game.fight.mode==3: game.stage.factory.auto_walk=cmd=="前进"
 		"切换视角":
 			if game.fight.mode in [3,5]: game.lounge.action(3)
+			elif game.fight.mode==2: game.fight.change_view()
 			elif game.fight.mode==1: game.stage.home.change_view()
 		"打开手机","收起手机":
 			if game.fight.mode==1 and game.stage.home.first:
@@ -288,21 +314,28 @@ func _draw():
 	if not opened:
 		return
 	draw_rect(Rect2(-2000,-2000,5000,5000),Color("050a17b8"))
-	var top := 206 if confirm else 64
+	var top := 206 if confirm else (64 if settings else (172 if page==Page.MUSIC else 128))
 	panel(Rect2(177,top,646,700-2*top),Color("111c31f4"),24)
-	draw_string(font,Vector2(214,top+44),"L I N K    /    "+("OPTIONS" if settings else "PAUSE"),0,-1,16,game.LEFT)
-	draw_string(font,Vector2(214,top+87),"退出游戏？" if confirm else ("游戏设置" if settings else "已暂停"),0,-1,29,Color.WHITE)
+	var title: String = "退出游戏？" if confirm else ("游戏设置" if settings else ["游戏菜单","选择模块","Music Game"][page])
+	var current: String = game.packs.TITLES.get(game.fight.mode,"模块管理")
+	draw_texture_rect(preload("res://link.png"),Rect2(728,top+27,58,58),false)
+	draw_string(font,Vector2(214,top+44),"L I N K    /    "+current,0,-1,16,game.LEFT)
+	draw_string(font,Vector2(214,top+87),title,0,-1,29,Color.WHITE)
 	rects.clear()
 	var entries = options()
 	for i in entries.size():
 		var rect := Rect2(214+i%2*294,top+112+floori(i/2.)*81,278,68)
+		if i>=4 and not settings:
+			rect.position.y+=12
+			if i==4: draw_line(Vector2(214,rect.position.y-13),Vector2(786,rect.position.y-13),Color("324762"))
+			if page==Page.MODULES: rect.size.x=572
 		rects.append(rect)
 		var focus := i==selected
 		panel(rect,game.LEFT if focus else Color("253851"),11)
-		draw_string(font,rect.position+Vector2(0,41),entries[i],HORIZONTAL_ALIGNMENT_CENTER,278,20,Color("081b29") if focus else Color.WHITE)
+		draw_string(font,rect.position+Vector2(0,41),entries[i],HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,20,Color("081b29") if focus else Color.WHITE)
 		if hover==i and locked!=i:
 			var progress := clampf((last_point-since)/(1350. if confirm else 900.),0.,1.)
-			draw_rect(Rect2(rect.position+Vector2(8,59),Vector2(262*progress,4)),Color("ff9442"))
+			draw_rect(Rect2(rect.position+Vector2(8,59),Vector2((rect.size.x-16)*progress,4)),Color("ff9442"))
 	draw_string(font,Vector2(214,700-top-28),"抬起单手移动光标 · 停留确认 · 调节时指向左减右加" if settings else "抬起单手移动光标 · 停留确认 · Esc 返回",0,-1,16,game.DIM)
 	if cursor.x>=0:
 		draw_circle(cursor,11,Color("ff9d48"),true,-1,true)

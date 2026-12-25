@@ -1,0 +1,5 @@
+downloads/*.link binary
+app/mods/home/home.gd text eol=lf
+app/mods/music/rooms.gd text eol=crlf
+app/mods/factory/factory.gd text eol=lf
+app/mods/board/board.gd text eol=lf

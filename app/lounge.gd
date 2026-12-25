@@ -70,6 +70,10 @@ func action(i):
 			elif i==2: game.stage.factory.auto_walk=not game.stage.factory.auto_walk
 			else: game.stage.factory.immersive=not game.stage.factory.immersive
 		4:
+			if i==game.packs.NAMES.size()*2:
+				game.packs.open_library()
+				queue_redraw()
+				return
 			var id=game.packs.NAMES.keys()[i/2]
 			if i%2: toggle_pack(id)
 			else: game.menu.room(id)
@@ -193,14 +197,16 @@ func _draw():
 		4:
 			draw_rect(Rect2(0,0,1000,636),Color("0b1426"))
 			text_at(186,95,"LINK    /    模块管理",30)
-			text_at(186,141,"卸载会释放场景并移到本地模块库，随时可以装回。",16,game.LEFT)
+			text_at(186,141,"将同版本 .link 文件放入安装目录，点击「安装」。卸载后可直接装回。",16,game.LEFT)
 			var row=0
 			for id in game.packs.NAMES:
 				var on=game.packs.active[id]
 				button(Rect2(186,192+row*83,420,57),str(id)+"     "+game.packs.TITLES[id]+("     /  进入" if on else "     /  未安装"),on)
 				button(Rect2(625,192+row*83,172,57),"卸载" if on else "安装")
 				row+=1
-			text_at(186,562,game.packs.error,16,game.RIGHT)
+			if not OS.has_feature("editor"):
+				button(Rect2(625,536,172,46),"打开安装目录")
+			text_at(186,564,game.packs.error,16,game.RIGHT)
 		5:
 			y=129
 			x=826

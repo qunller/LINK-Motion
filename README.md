@@ -1,5 +1,9 @@
 # LINK Motion 0.9 · Windows x64
 
+**[下载 Windows x64 游戏完整包（v0.9.0）](https://github.com/qunller/LINK-Motion/releases/download/v0.9.0/LINK-Motion-0.9-Windows-x64.zip)** · [发布页面](https://github.com/qunller/LINK-Motion/releases/tag/v0.9.0)
+
+将 ZIP **全部解压**到同一个文件夹，再双击 `LINK.exe`。保留旁边的 `engine` 文件夹。GitHub 的 Code → Download ZIP 下载的是源代码。当前发布包早于下文的新版菜单、音游和 Mod 安装改动，使用 v0.9.0 时请保留包内配套模块。
+
 ## 安装 Mod（Windows）
 
 **桌面启动请创建快捷方式。** 打开解压后的 `LINK` 文件夹，右键 `LINK.exe` → 显示更多选项 → 发送到 → 桌面快捷方式。单独复制 EXE 会导致它在错误的位置查找动捕、模型和模块。如果四个模块同时显示未安装，请先确认启动的 EXE 旁边有完整的 `engine`，其中应有 `pythonw.exe` 和 `runtime\hero.vrm`，再检查安装包。

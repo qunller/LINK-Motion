@@ -41,7 +41,8 @@ try {
     }
     if ((git remote get-url --push origin) -ne $origin) { throw 'Unexpected remote' }
     $visibility = & $gh repo view $repo --json visibility --jq '.visibility'
-    if ($visibility -ne 'PRIVATE') { throw 'Expected private repository' }
+    Assert-CommandSuccess 'Repository visibility check'
+    if ($visibility -ne 'PRIVATE' -and !($repo -eq 'qunller/LINK-Motion' -and $visibility -eq 'PUBLIC')) { throw 'Unexpected repository visibility' }
     git push -u origin main refs/tags/v0.7.0 refs/tags/v0.8.0 refs/tags/v0.9.0
     Assert-CommandSuccess 'Git push'
     $archive = "$PWD/runtime/LINK-Motion-0.9-Windows-x64.zip"

@@ -1,5 +1,28 @@
 # LINK Motion 0.9 · Windows x64
 
+## 安装 Mod（Windows）
+
+完整包默认已安装四个 Mod。按 **4** 进入「模块管理」，显示「进入」就能直接玩。之前点过「卸载」的模块会留在本地，点右侧「安装」即可恢复，无需重新下载。
+
+**缺少安装包时**
+
+1. 在「模块管理」点 **打开安装目录**。也可以从 `LINK.exe` 所在文件夹进入 `engine\modules\library\`。
+2. 从下表下载对应的 `.link`，直接保存到这个目录，保留原文件名，无需解压。如果浏览器显示代码，右键下载链接选「链接另存为」，确认文件名没有多出 `.txt` 或 `(1)`。
+3. 回到游戏，点该模块右侧的 **安装**，再点左侧 **进入**。无需重启。
+
+| 模块 | 下载本次构建的安装包 |
+| --- | --- |
+| 两居室 | [home.link](https://github.com/qunller/LINK-Motion/raw/ecbe002739a0ae141023ad0273d8e7b9bf66e427/downloads/home.link) |
+| Music Game | [rooms.link](https://github.com/qunller/LINK-Motion/raw/ecbe002739a0ae141023ad0273d8e7b9bf66e427/downloads/rooms.link) |
+| 废弃工厂 | [factory.link](https://github.com/qunller/LINK-Motion/raw/ecbe002739a0ae141023ad0273d8e7b9bf66e427/downloads/factory.link) |
+| 棋房 | [board.link](https://github.com/qunller/LINK-Motion/raw/ecbe002739a0ae141023ad0273d8e7b9bf66e427/downloads/board.link) |
+
+例如音游应保存为 `LINK\engine\modules\library\rooms.link`。安装后文件自动移到上一级 `modules`。请勿直接修改文件内容。
+
+这些下载对应 2026-12-25 的主程序构建，仅用于恢复四个已注册的房间。旧版 v0.9.0 的用户请使用原完整包中的同版文件。若提示版本不符，请核对主程序与包的来源。单独替换房间文件无法升级主程序、曲库或共享组件。
+
+## 游戏操作
+
 **开发入口**　[主工程总结与进度](PROJECT.md) · [住宅与手机](app/mods/home/README.md) · [Music Game](app/mods/music/README.md) · [废弃工厂](app/mods/factory/README.md) · [棋房](app/mods/board/README.md)
 
 主项目维护共享系统，四个 Mod 分目录开发。完整回归运行 `.\check.ps1`，只读某一模块时从对应目录的 README 和 WORKLOG 开始。
